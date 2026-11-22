@@ -5,6 +5,8 @@ import '../../models/produit.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'dart:convert'; // Pour décoder le code-barres
 
 class VenteScreen extends StatefulWidget {
   const VenteScreen({Key? key}) : super(key: key);
@@ -33,6 +35,40 @@ class _VenteScreenState extends State<VenteScreen> {
   List<LigneVente> _panier = [];
   String _modePaiement = 'Espèces';
   String _typeVente = 'Normal';
+  // Fonction pour scanner un code-barres
+Future<void> _scannerCodeBarre() async {
+  final code = await Navigator.push(
+    context,
+    MaterialPageRoute(builder: (context) => const _ScannerScreen()),
+  );
+
+  if (code != null) {
+    // On cherche le produit avec ce code-barres dans notre liste
+    try {
+      final produit = await ProductService.parCodeBarre(code);
+      if (produit != null) {
+        if (produit.quantite > 0) {
+          _ajouterAuPanier(produit);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('${produit.nom} ajouté au panier !'), backgroundColor: Colors.green),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Ce produit est en rupture de stock !'), backgroundColor: Colors.orange),
+          );
+        }
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Aucun produit trouvé avec ce code-barres.'), backgroundColor: Colors.red),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erreur : $e'), backgroundColor: Colors.red),
+      );
+    }
+  }
+}
 
   @override
   void initState() {
@@ -212,15 +248,20 @@ class _VenteScreenState extends State<VenteScreen> {
 
             // Recherche
             TextField(
-              controller: _searchController,
-              decoration: const InputDecoration(
-                hintText: 'Rechercher un produit à ajouter',
-                prefixIcon: Icon(Icons.search),
-                border: OutlineInputBorder(),
-                filled: true,
-                fillColor: Colors.white,
-              ),
-            ),
+  controller: _searchController,
+  decoration: InputDecoration(
+    hintText: 'Rechercher un produit à ajouter',
+    prefixIcon: const Icon(Icons.search),
+    // 👇 Ajout de l'icône de scan à droite
+    suffixIcon: IconButton(
+      icon: const Icon(Icons.qr_code_scanner, color: Colors.blue),
+      onPressed: _scannerCodeBarre,
+    ),
+    border: const OutlineInputBorder(),
+    filled: true,
+    fillColor: Colors.white,
+  ),
+),
             
             // Résultats de recherche
             if (_produitsFiltres.isNotEmpty)
@@ -374,6 +415,45 @@ class _VenteScreenState extends State<VenteScreen> {
             const SizedBox(height: 30),
           ],
         ),
+      ),
+    );
+  }
+}
+
+// Écran dédié au scan
+class _ScannerScreen extends StatefulWidget {
+  const _ScannerScreen();
+
+  @override
+  State<_ScannerScreen> createState() => _ScannerScreenState();
+}
+
+class _ScannerScreenState extends State<_ScannerScreen> {
+  final MobileScannerController controller = MobileScannerController();
+  bool _isScanned = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Scanner le code-barres'),
+        backgroundColor: const Color(0xFF1E1E2C),
+      ),
+      body: MobileScanner(
+        controller: controller,
+        onDetect: (capture) {
+          if (_isScanned) return; // Évite de scanner plusieurs fois d'affilée
+          
+          final List<Barcode> barcodes = capture.barcodes;
+          for (final barcode in barcodes) {
+            if (barcode.rawValue != null) {
+              _isScanned = true;
+              // On renvoie le code scanné à l'écran précédent
+              Navigator.pop(context, barcode.rawValue); 
+              break;
+            }
+          }
+        },
       ),
     );
   }
