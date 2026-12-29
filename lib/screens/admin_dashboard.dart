@@ -30,6 +30,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
   int _nbProduits = 0;
   int _nbAlertes = 0;
   List<Map<String, dynamic>> _ventes = [];
+  List<dynamic> _produitsEnAlerte = [];
 
   final List<Map<String, dynamic>> _menuItems = [
     {'title': 'Dashboard', 'icon': Icons.dashboard},
@@ -53,16 +54,23 @@ class _AdminDashboardState extends State<AdminDashboard> {
       final rJour = await FinanceService.recettesDuJour();
       final rMois = await FinanceService.recettesDuMois();
       final produits = await ProductService.tous();
-      final ventes = await FinanceService.toutesLesVentes();
+final ventes = await FinanceService.toutesLesVentes();
 
-      setState(() {
-        _recettesJour = rJour;
-        _recettesMois = rMois;
-        _nbProduits = produits.length;
-        _nbAlertes = produits.where((p) => p.quantite <= p.seuilAlerte).length;
-        _ventes = ventes;
-        _isDashboardLoading = false;
-      });
+// Filtrer les produits en alerte
+final alertes = produits
+    .where((p) => p.quantite <= p.seuilAlerte)
+    .toList();
+
+setState(() {
+  _recettesJour = rJour;
+  _recettesMois = rMois;
+  _nbProduits = produits.length;
+  _produitsEnAlerte = alertes;
+  _nbAlertes = alertes.length;
+  _ventes = ventes;
+  _isDashboardLoading = false;
+});
+      
     } catch (e) {
       setState(() => _isDashboardLoading = false);
       debugPrint("Erreur dashboard: $e");
@@ -170,6 +178,92 @@ class _AdminDashboardState extends State<AdminDashboard> {
       ),
     );
   }
+void _afficherAlertesStock() {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (context) {
+      return SizedBox(
+        height: MediaQuery.of(context).size.height * 0.65,
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Alertes de stock',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+              const Divider(),
+              Expanded(
+                child: _produitsEnAlerte.isEmpty
+                    ? const Center(
+                        child: Text('Aucun produit en alerte de stock ✅'),
+                      )
+                    : ListView.builder(
+                        itemCount: _produitsEnAlerte.length,
+                        itemBuilder: (context, index) {
+                          final p = _produitsEnAlerte[index];
+                          final enRupture = p.quantite <= 0;
+
+                          return Card(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            child: ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor:
+                                    enRupture ? Colors.red : Colors.orange,
+                                child: Icon(
+                                  enRupture
+                                      ? Icons.error_outline
+                                      : Icons.warning_amber,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              // Si ton champ s'appelle "designation" au lieu de "nom",
+                              // remplace p.nom par p.designation
+                              title: Text(
+                                '${p.nom}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              subtitle: Text(
+                                enRupture
+                                    ? 'Rupture de stock (seuil : ${p.seuilAlerte})'
+                                    : 'Stock faible : ${p.quantite} (seuil : ${p.seuilAlerte})',
+                              ),
+                              trailing: Text(
+                                '${p.quantite}',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: enRupture ? Colors.red : Colors.orange,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
 
   // --- CONTENU DU DASHBOARD ---
   Widget _buildDashboardContent() {
@@ -196,7 +290,14 @@ class _AdminDashboardState extends State<AdminDashboard> {
               _buildStatCard('RECETTES DU JOUR', '${_recettesJour.toStringAsFixed(0)} FCFA', Colors.blue),
               _buildStatCard('RECETTES DU MOIS', '${_recettesMois.toStringAsFixed(0)} FCFA', Colors.blueAccent),
               _buildStatCard('PRODUITS', '$_nbProduits', Colors.orange),
-              _buildStatCard('ALERTES STOCK', '$_nbAlertes', Colors.redAccent),
+              GestureDetector(
+  onTap: _afficherAlertesStock,
+  child: _buildStatCard(
+    'ALERTES STOCK',
+    '$_nbAlertes',
+    Colors.redAccent,
+  ),
+),
             ],
           ),
           
