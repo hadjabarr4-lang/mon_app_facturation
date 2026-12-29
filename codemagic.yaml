@@ -1,39 +1,10 @@
 workflows:
-  ios-unsigned:
-    name: iOS Unsigned Build
-    instance_type: mac_mini_m2
-    environment:
-      flutter: stable
-      xcode: latest
-      cocoapods: default
-    scripts:
-      - name: Get Flutter packages
-        script: |
-          flutter pub get
-      - name: Generate iOS Podfile
-        script: |
-          flutter build ios --release --no-codesign
-      - name: Install CocoaPods dependencies
-        script: |
-          cd ios
-          pod install
-      - name: Build iOS app (unsigned)
-        script: |
-          flutter build ios --release --no-codesign
-          cd build/ios/iphoneos
-          mkdir Payload
-          cp -r Runner.app Payload/
-          zip -r app.ipa Payload
-    artifacts:
-      - build/ios/iphoneos/app.ipa
-
   android-release:
     name: Android Release Build
+    max_build_duration: 120
     instance_type: mac_mini_m2
     environment:
       flutter: stable
-      android_signing:
-        - android_signing
     scripts:
       - name: Get Flutter packages
         script: |
