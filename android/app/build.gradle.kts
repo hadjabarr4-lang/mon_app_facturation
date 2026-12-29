@@ -19,13 +19,21 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-  signingConfigs {
+ signingConfigs {
     create("release") {
-        storeFile = file(System.getenv("CM_KEYSTORE_PATH"))
-        storePassword = System.getenv("CM_KEYSTORE_PASSWORD")
-        keyAlias = System.getenv("CM_KEY_ALIAS")
-        keyPassword = System.getenv("CM_KEY_PASSWORD")
+        // Si key.properties existe, on l'utilise (pour une vraie signature de production)
+        // Sinon, on laisse Gradle utiliser la signature par défaut (suffisant pour un APK de test)
+        val keystorePropertiesFile = rootProject.file("key.properties")
+        if (keystorePropertiesFile.exists()) {
+            val keystoreProperties = Properties()
+            keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+            storeFile = file(keystoreProperties.getProperty("storeFile"))
+            storePassword = keystoreProperties.getProperty("storePassword")
+            keyAlias = keystoreProperties.getProperty("keyAlias")
+            keyPassword = keystoreProperties.getProperty("keyPassword")
+        }
     }
+}
 }
 
     defaultConfig {
@@ -38,7 +46,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
