@@ -18,6 +18,8 @@ class _ProduitScreenState extends State<ProduitScreen> {
   final _descriptionController = TextEditingController();
   final _prixAchatController = TextEditingController();
   final _prixVenteController = TextEditingController();
+  final _prixGrosController = TextEditingController();
+  final _prixDetailController = TextEditingController();
   final _stockController = TextEditingController(text: '0');
   final _seuilController = TextEditingController(text: '5');
 
@@ -30,7 +32,6 @@ class _ProduitScreenState extends State<ProduitScreen> {
     'Décoration',
   ];
 
-  // Variables pour l'image et la modification
   String? _imagePathSelectionnee;
   String? _idProduitEnModification;
 
@@ -59,7 +60,6 @@ class _ProduitScreenState extends State<ProduitScreen> {
     }
   }
 
-  // 📷 Choisir une image (Caméra ou Galerie)
   Future<void> _choisirImage() async {
     final XFile? image = await pickImageAvecChoix(context);
     if (image != null) {
@@ -69,7 +69,6 @@ class _ProduitScreenState extends State<ProduitScreen> {
     }
   }
 
-  // 🔍 Scanner un code-barre
   Future<void> _scannerCodeBarre() async {
     final result = await Navigator.push<String>(
       context,
@@ -83,7 +82,6 @@ class _ProduitScreenState extends State<ProduitScreen> {
     }
   }
 
-  // ✏️ Préparer la modification
   void _preparerModification(Produit produit) {
     setState(() {
       _idProduitEnModification = produit.id;
@@ -91,15 +89,17 @@ class _ProduitScreenState extends State<ProduitScreen> {
       _codeBarreController.text = produit.codeBarre ?? '';
       _prixAchatController.text = produit.prixAchat.toString();
       _prixVenteController.text = produit.prixVente.toString();
+      _prixGrosController.text = produit.prixGros.toString();
+      _prixDetailController.text = produit.prixDetail.toString();
       _stockController.text = produit.quantite.toString();
       _seuilController.text = produit.seuilAlerte.toString();
-      _categorieSelectionnee =
-          _categories.contains(produit.categorie) ? produit.categorie! : 'Alimentation';
+      _categorieSelectionnee = _categories.contains(produit.categorie)
+          ? produit.categorie!
+          : 'Alimentation';
       _imagePathSelectionnee = produit.imagePath;
     });
   }
 
-  // 💾 Enregistrer (Ajout ou Modification)
   Future<void> _enregistrerProduit() async {
     if (_nomController.text.isEmpty || _prixVenteController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -116,6 +116,8 @@ class _ProduitScreenState extends State<ProduitScreen> {
       categorie: _categorieSelectionnee,
       prixAchat: double.tryParse(_prixAchatController.text) ?? 0.0,
       prixVente: double.tryParse(_prixVenteController.text) ?? 0.0,
+      prixGros: double.tryParse(_prixGrosController.text) ?? 0.0,
+      prixDetail: double.tryParse(_prixDetailController.text) ?? 0.0,
       quantite: int.tryParse(_stockController.text) ?? 0,
       seuilAlerte: int.tryParse(_seuilController.text) ?? 5,
     );
@@ -132,13 +134,7 @@ class _ProduitScreenState extends State<ProduitScreen> {
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _idProduitEnModification == null
-                ? 'Produit ajouté !'
-                : 'Produit modifié !',
-          ),
-        ),
+        const SnackBar(content: Text('Produit enregistré !')),
       );
     } catch (e) {
       if (!mounted) return;
@@ -154,6 +150,8 @@ class _ProduitScreenState extends State<ProduitScreen> {
     _descriptionController.clear();
     _prixAchatController.clear();
     _prixVenteController.clear();
+    _prixGrosController.clear();
+    _prixDetailController.clear();
     _stockController.text = '0';
     _seuilController.text = '5';
     setState(() {
@@ -183,7 +181,6 @@ class _ProduitScreenState extends State<ProduitScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ================= FORMULAIRE =================
             Card(
               color: Colors.white,
               shape: RoundedRectangleBorder(
@@ -211,7 +208,6 @@ class _ProduitScreenState extends State<ProduitScreen> {
                       children: [
                         _buildTextField("Nom", _nomController, isDesktop),
 
-                        // --- CODE-BARRE + BOUTON SCANNER ---
                         SizedBox(
                           width: isDesktop ? 350 : double.infinity,
                           child: Row(
@@ -250,7 +246,6 @@ class _ProduitScreenState extends State<ProduitScreen> {
                           ),
                         ),
 
-                        // --- CATÉGORIE AVEC DÉCORATION ---
                         SizedBox(
                           width: isDesktop ? 350 : double.infinity,
                           child: DropdownButtonFormField<String>(
@@ -292,13 +287,14 @@ class _ProduitScreenState extends State<ProduitScreen> {
 
                         _buildTextField("Prix achat", _prixAchatController, isDesktop, isNumber: true),
                         _buildTextField("Prix vente", _prixVenteController, isDesktop, isNumber: true),
+                        _buildTextField("Prix en gros", _prixGrosController, isDesktop, isNumber: true),
+                        _buildTextField("Prix en détail", _prixDetailController, isDesktop, isNumber: true),
                         _buildTextField("Stock", _stockController, isDesktop, isNumber: true),
                         _buildTextField("Seuil alerte", _seuilController, isDesktop, isNumber: true),
                       ],
                     ),
                     const SizedBox(height: 16),
 
-                    // --- BOUTON PHOTO ET APERÇU ---
                     Row(
                       children: [
                         ElevatedButton.icon(
@@ -334,7 +330,6 @@ class _ProduitScreenState extends State<ProduitScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    // --- BOUTONS ENREGISTRER / ANNULER ---
                     Row(
                       children: [
                         ElevatedButton(
@@ -365,7 +360,6 @@ class _ProduitScreenState extends State<ProduitScreen> {
 
             const SizedBox(height: 24),
 
-            // ================= LISTE DES PRODUITS =================
             const Text(
               'Liste des produits',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
@@ -408,7 +402,7 @@ class _ProduitScreenState extends State<ProduitScreen> {
                                 style: const TextStyle(fontWeight: FontWeight.bold),
                               ),
                               subtitle: Text(
-                                '${p.categorie ?? '-'} • Vente: ${p.prixVente} FCFA • Stock: ${p.quantite}',
+                                '${p.categorie ?? '-'} • Vente: ${p.prixVente} FCFA • Gros: ${p.prixGros} • Détail: ${p.prixDetail} • Stock: ${p.quantite}',
                               ),
                               trailing: IconButton(
                                 icon: const Icon(Icons.edit, color: Colors.blue),
@@ -448,7 +442,6 @@ class _ProduitScreenState extends State<ProduitScreen> {
   }
 }
 
-// ================= CHOIX IMAGE CAMÉRA / GALERIE =================
 Future<XFile?> pickImageAvecChoix(BuildContext context) async {
   final ImagePicker picker = ImagePicker();
 
@@ -494,7 +487,6 @@ Future<XFile?> pickImageAvecChoix(BuildContext context) async {
   );
 }
 
-// ================= PAGE DE SCAN CODE-BARRE =================
 class _ScannerCodeBarrePage extends StatefulWidget {
   const _ScannerCodeBarrePage();
 

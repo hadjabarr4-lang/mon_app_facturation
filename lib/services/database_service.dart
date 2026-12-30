@@ -36,12 +36,21 @@ class DatabaseService {
             image_path TEXT,
             prix_achat REAL,
             prix_vente REAL,
+            prix_gros REAL,
+            prix_detail REAL,
             quantite INTEGER,
             seuil_alerte INTEGER,
             categorie TEXT,
             date_creation TEXT
           )
         ''');
+        // Migration : ajouter les colonnes prix_gros et prix_detail si elles n'existent pas
+try {
+  await db.execute('ALTER TABLE produits ADD COLUMN prix_gros REAL DEFAULT 0');
+} catch (_) {}
+try {
+  await db.execute('ALTER TABLE produits ADD COLUMN prix_detail REAL DEFAULT 0');
+} catch (_) {}
 
         // 3. Table Categories
         await db.execute('''
