@@ -29,17 +29,26 @@ class _AchatScreenState extends State<AchatScreen> {
 
   Future<void> _chargerDonnees() async {
     setState(() => _isLoading = true);
-    final prods = await ProductService.tous();
-    final achats = await AchatService.tousLesAchats();
-    setState(() {
-      _produits = prods;
-      _achats = achats;
-      _isLoading = false;
-    });
+    try {
+      final prods = await ProductService.tous();
+      final achats = await AchatService.tousLesAchats();
+      if (!mounted) return;
+      setState(() {
+        _produits = prods;
+        _achats = achats;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      debugPrint('Erreur chargement achats : $e');
+    }
   }
 
   Future<void> _enregistrerAchat() async {
-    if (_produitSelectionne == null || _quantiteController.text.isEmpty || _prixController.text.isEmpty) {
+    if (_produitSelectionne == null ||
+        _quantiteController.text.isEmpty ||
+        _prixController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Veuillez remplir tous les champs.')),
       );
@@ -58,7 +67,9 @@ class _AchatScreenState extends State<AchatScreen> {
       quantite: qte,
       prixUnitaire: prixU,
       total: qte * prixU,
-      fournisseur: _fournisseurController.text.isEmpty ? 'Inconnu' : _fournisseurController.text,
+      fournisseur: _fournisseurController.text.isEmpty
+          ? 'Inconnu'
+          : _fournisseurController.text,
       date: DateTime.now().toIso8601String(),
     );
 
@@ -68,12 +79,16 @@ class _AchatScreenState extends State<AchatScreen> {
       _prixController.clear();
       _fournisseurController.clear();
       setState(() => _produitSelectionne = null);
-      await _chargerDonnees(); 
+      await _chargerDonnees();
 
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Achat enregistré et stock mis à jour !'), backgroundColor: Colors.green),
+        const SnackBar(
+          content: Text('Achat enregistré et stock mis à jour !'),
+        ),
       );
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Erreur : $e')),
       );
@@ -85,77 +100,141 @@ class _AchatScreenState extends State<AchatScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF5F6F8),
       appBar: AppBar(
-        title: const Text("Achats", style: TextStyle(color: Colors.white)),
+        title: const Text('Achats', style: TextStyle(color: Colors.white)),
         backgroundColor: const Color(0xFF1E1E2C),
         iconTheme: const IconThemeData(color: Colors.white),
       ),
-      body: _isLoading 
+      body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(16.0),
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Card(
                     color: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                     child: Padding(
-                      padding: const EdgeInsets.all(16.0),
+                      padding: const EdgeInsets.all(16),
                       child: Column(
                         children: [
-                          DropdownButtonFormField<Produit>(
-                            value: _produitSelectionne,
-                            decoration: const InputDecoration(labelText: 'Produit', border: OutlineInputBorder()),
-                            items: _produits.map((p) => DropdownMenuItem(value: p, child: Text(p.nom))).toList(),
-                            onChanged: (val) => setState(() => _produitSelectionne = val),
+                          DropdownButtonFormField<String>(
+                            value: _produitSelectionne?.id,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Produit',
+                              border: OutlineInputBorder(),
+                            ),
+                            items: _produits
+                                .where((p) => p.id != null && p.id!.isNotEmpty)
+                                .map((p) => DropdownMenuItem<String>(
+                                      value: p.id,
+                                      child: Text(p.nom),
+                                    ))
+                                .toList(),
+                            onChanged: (val) {
+                              if (val == null) return;
+                              setState(() {
+                                _produitSelectionne = _produits
+                                    .firstWhere((p) => p.id == val);
+                              });
+                            },
                           ),
                           const SizedBox(height: 12),
                           Row(
                             children: [
-                              Expanded(child: TextField(controller: _quantiteController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Quantité', border: OutlineInputBorder()))),
+                              Expanded(
+                                child: TextField(
+                                  controller: _quantiteController,
+                                  keyboardType: TextInputType.number,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Quantité',
+                                    border: OutlineInputBorder(),
+                                  ),
+                                ),
+                              ),
                               const SizedBox(width: 12),
-                              Expanded(child: TextField(controller: _prixController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Prix achat', border: OutlineInputBorder()))),
+                              Expanded(
+                                child: TextField(
+                                  controller: _prixController,
+                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                  decoration: const InputDecoration(
+                                    labelText: 'Prix achat',
+                                    border: OutlineInputBorder(),
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
                           const SizedBox(height: 12),
-                          TextField(controller: _fournisseurController, decoration: const InputDecoration(labelText: 'Fournisseur', border: OutlineInputBorder())),
+                          TextField(
+                            controller: _fournisseurController,
+                            decoration: const InputDecoration(
+                              labelText: 'Fournisseur',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
                           const SizedBox(height: 16),
                           SizedBox(
                             width: double.infinity,
                             child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.blue,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(vertical: 14),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
                               onPressed: _enregistrerAchat,
-                              style: ElevatedButton.styleFrom(backgroundColor: Colors.blue),
-                              child: const Text('Enregistrer l\'achat'),
+                              child: const Text("Enregistrer l'achat"),
                             ),
-                          )
+                          ),
                         ],
                       ),
                     ),
                   ),
                   const SizedBox(height: 24),
-                  const Text("Historique des achats", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const Text(
+                    'Historique des achats',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
                   const SizedBox(height: 12),
-                  Container(
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: DataTable(
-                        columns: const [
-                          DataColumn(label: Text('DATE')),
-                          DataColumn(label: Text('PRODUIT')),
-                          DataColumn(label: Text('QTÉ')),
-                          DataColumn(label: Text('TOTAL')),
-                          DataColumn(label: Text('FOURNISSEUR')),
-                        ],
-                        rows: _achats.map((a) => DataRow(cells: [
-                          DataCell(Text(a.date.substring(0, 10))),
-                          DataCell(Text(a.produitNom)),
-                          DataCell(Text(a.quantite.toString())),
-                          DataCell(Text('${a.total.toStringAsFixed(0)} F')),
-                          DataCell(Text(a.fournisseur)),
-                        ])).toList(),
+                  if (_achats.isEmpty)
+                    const Text('Aucun achat enregistré.')
+                  else
+                    Card(
+                      color: Colors.white,
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: DataTable(
+                            columns: const [
+                              DataColumn(label: Text('DATE')),
+                              DataColumn(label: Text('PRODUIT')),
+                              DataColumn(label: Text('QTÉ')),
+                              DataColumn(label: Text('TOTAL')),
+                            ],
+                            rows: _achats.map((a) {
+                              final date = a.date.length >= 10
+                                  ? a.date.substring(0, 10)
+                                  : a.date;
+                              return DataRow(
+                                cells: [
+                                  DataCell(Text(date)),
+                                  DataCell(Text(a.produitNom)),
+                                  DataCell(Text('${a.quantite}')),
+                                  DataCell(Text('${a.total.toStringAsFixed(0)} FCFA')),
+                                ],
+                              );
+                            }).toList(),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),
