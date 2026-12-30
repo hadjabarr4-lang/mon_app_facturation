@@ -1,48 +1,59 @@
 class Produit {
-  final String? id;
-  final String nom;
-  final String? codeBarre;
-  final String? imagePath;
-  final double prixAchat;
-  final double prixVente;
-  final int quantite;
-  final int seuilAlerte;
-  final String? categorie;
+  int? id;
+  String nom;
+  String? codeBarre;
+  String? imagePath;
+  String? categorie;
+  double prixAchat;
+  double prixVente;
+  double prixGros;
+  double prixDetail;
+  int quantite;
+  int seuilAlerte;
 
   Produit({
     this.id,
     required this.nom,
     this.codeBarre,
     this.imagePath,
-    this.prixAchat = 0,
-    this.prixVente = 0,
+    this.categorie,
+    this.prixAchat = 0.0,
+    this.prixVente = 0.0,
+    this.prixGros = 0.0,
+    this.prixDetail = 0.0,
     this.quantite = 0,
     this.seuilAlerte = 5,
-    this.categorie,
   });
 
-  Map<String, dynamic> toMap() => {
-    'id': id,
-    'nom': nom,
-    'code_barre': codeBarre,
-    'image_path': imagePath,
-    'prix_achat': prixAchat,
-    'prix_vente': prixVente,
-    'quantite': quantite,
-    'seuil_alerte': seuilAlerte,
-    'categorie': categorie,
-    'date_creation': DateTime.now().toIso8601String(),
-  };
+  Map<String, dynamic> toMap() {
+    return {
+      if (id != null) 'id': id,
+      'nom': nom,
+      'code_barre': codeBarre,
+      'image_path': imagePath,
+      'categorie': categorie,
+      'prix_achat': prixAchat,
+      'prix_vente': prixVente,
+      'prix_gros': prixGros,
+      'prix_detail': prixDetail,
+      'quantite': quantite,
+      'seuil_alerte': seuilAlerte,
+    };
+  }
 
-  factory Produit.fromMap(Map<String, dynamic> m) => Produit(
-    id: m['id'],
-    nom: m['nom'],
-    codeBarre: m['code_barre'],
-    imagePath: m['image_path'],
-    prixAchat: (m['prix_achat'] as num?)?.toDouble() ?? 0,
-    prixVente: (m['prix_vente'] as num?)?.toDouble() ?? 0,
-    quantite: m['quantite'] ?? 0,
-    seuilAlerte: m['seuil_alerte'] ?? 5,
-    categorie: m['categorie'],
-  );
+  factory Produit.fromMap(Map<String, dynamic> map) {
+    return Produit(
+      id: map['id'] as int?,
+      nom: map['nom']?.toString() ?? '',
+      codeBarre: map['code_barre']?.toString(),
+      imagePath: map['image_path']?.toString(),
+      categorie: map['categorie']?.toString(),
+      prixAchat: (map['prix_achat'] as num?)?.toDouble() ?? 0.0,
+      prixVente: (map['prix_vente'] as num?)?.toDouble() ?? 0.0,
+      prixGros: (map['prix_gros'] as num?)?.toDouble() ?? 0.0,
+      prixDetail: (map['prix_detail'] as num?)?.toDouble() ?? 0.0,
+      quantite: (map['quantite'] as num?)?.toInt() ?? 0,
+      seuilAlerte: (map['seuil_alerte'] as num?)?.toInt() ?? 5,
+    );
+  }
 }
