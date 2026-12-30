@@ -1,5 +1,5 @@
 class Produit {
-  int? id;
+  String? id;
   String nom;
   String? codeBarre;
   String? imagePath;
@@ -43,7 +43,7 @@ class Produit {
 
   factory Produit.fromMap(Map<String, dynamic> map) {
     return Produit(
-      id: map['id'] as int?,
+      id: map['id']?.toString(),
       nom: map['nom']?.toString() ?? '',
       codeBarre: map['code_barre']?.toString(),
       imagePath: map['image_path']?.toString(),
