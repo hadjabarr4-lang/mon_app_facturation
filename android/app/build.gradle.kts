@@ -4,11 +4,7 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("kotlin-android")
-}
-
-// Empêche l'erreur "Cannot add task 'generateLockfiles' already exists"
-if (!pluginManager.hasPlugin("dev.flutter.flutter-gradle-plugin")) {
-    apply(plugin = "dev.flutter.flutter-gradle-plugin")
+    id("dev.flutter.flutter-gradle-plugin")
 }
 
 val keystoreProperties = Properties()
