@@ -12,8 +12,18 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
+
 subprojects {
     project.evaluationDependsOn(":app")
+}
+
+// Désactive Lint release pour tous les modules (évite le crash image_picker_android)
+subprojects {
+    tasks.configureEach {
+        if (name.contains("lintVital") || name.contains("lintAnalyze")) {
+            enabled = false
+        }
+    }
 }
 
 tasks.register<Delete>("clean") {
