@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:io';
 import 'package:image_picker/image_picker.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../models/produit.dart';
 import '../../services/product_service.dart';
 
@@ -19,9 +20,15 @@ class _ProduitScreenState extends State<ProduitScreen> {
   final _prixVenteController = TextEditingController();
   final _stockController = TextEditingController(text: '0');
   final _seuilController = TextEditingController(text: '5');
-  
+
   String _categorieSelectionnee = 'Alimentation';
-  final List<String> _categories = ['Alimentation', 'Entretien', 'Hygiène', 'Boissons'];
+  final List<String> _categories = [
+    'Alimentation',
+    'Entretien',
+    'Hygiène',
+    'Boissons',
+    'Décoration',
+  ];
 
   // Variables pour l'image et la modification
   String? _imagePathSelectionnee;
@@ -40,25 +47,41 @@ class _ProduitScreenState extends State<ProduitScreen> {
     setState(() => _isLoading = true);
     try {
       final produits = await ProductService.tous();
+      if (!mounted) return;
       setState(() {
         _listeProduits = produits;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() => _isLoading = false);
       debugPrint('Erreur de chargement : $e');
     }
   }
 
   // 📷 Choisir une image (Caméra ou Galerie)
-Future<void> _choisirImage() async {
-  final XFile? image = await pickImageAvecChoix(context);
-  if (image != null) {
-    setState(() {
-      _imagePathSelectionnee = image.path;
-    });
+  Future<void> _choisirImage() async {
+    final XFile? image = await pickImageAvecChoix(context);
+    if (image != null) {
+      setState(() {
+        _imagePathSelectionnee = image.path;
+      });
+    }
   }
-}
+
+  // 🔍 Scanner un code-barre
+  Future<void> _scannerCodeBarre() async {
+    final result = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const _ScannerCodeBarrePage()),
+    );
+
+    if (result != null && result.isNotEmpty) {
+      setState(() {
+        _codeBarreController.text = result;
+      });
+    }
+  }
 
   // ✏️ Préparer la modification
   void _preparerModification(Produit produit) {
@@ -70,7 +93,8 @@ Future<void> _choisirImage() async {
       _prixVenteController.text = produit.prixVente.toString();
       _stockController.text = produit.quantite.toString();
       _seuilController.text = produit.seuilAlerte.toString();
-      _categorieSelectionnee = produit.categorie ?? 'Alimentation';
+      _categorieSelectionnee =
+          _categories.contains(produit.categorie) ? produit.categorie! : 'Alimentation';
       _imagePathSelectionnee = produit.imagePath;
     });
   }
@@ -85,7 +109,7 @@ Future<void> _choisirImage() async {
     }
 
     final nouveauProduit = Produit(
-      id: _idProduitEnModification, // Si null, c'est un ajout. Sinon, c'est une modif.
+      id: _idProduitEnModification,
       nom: _nomController.text,
       codeBarre: _codeBarreController.text,
       imagePath: _imagePathSelectionnee,
@@ -102,14 +126,22 @@ Future<void> _choisirImage() async {
       } else {
         await ProductService.modifier(nouveauProduit);
       }
-      
-      await _chargerProduits(); 
+
+      await _chargerProduits();
       _viderFormulaire();
 
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_idProduitEnModification == null ? 'Produit ajouté !' : 'Produit modifié !'), backgroundColor: Colors.green),
+        SnackBar(
+          content: Text(
+            _idProduitEnModification == null
+                ? 'Produit ajouté !'
+                : 'Produit modifié !',
+          ),
+        ),
       );
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Erreur : $e')),
       );
@@ -119,6 +151,7 @@ Future<void> _choisirImage() async {
   void _viderFormulaire() {
     _nomController.clear();
     _codeBarreController.clear();
+    _descriptionController.clear();
     _prixAchatController.clear();
     _prixVenteController.clear();
     _stockController.text = '0';
@@ -126,6 +159,7 @@ Future<void> _choisirImage() async {
     setState(() {
       _imagePathSelectionnee = null;
       _idProduitEnModification = null;
+      _categorieSelectionnee = 'Alimentation';
     });
   }
 
@@ -136,7 +170,10 @@ Future<void> _choisirImage() async {
     return Scaffold(
       backgroundColor: const Color(0xFFF5F6F8),
       appBar: AppBar(
-        title: const Text("Gestion des produits", style: TextStyle(color: Colors.black87)),
+        title: const Text(
+          "Gestion des produits",
+          style: TextStyle(color: Colors.black87),
+        ),
         backgroundColor: Colors.white,
         elevation: 1,
         iconTheme: const IconThemeData(color: Colors.black87),
@@ -149,15 +186,23 @@ Future<void> _choisirImage() async {
             // ================= FORMULAIRE =================
             Card(
               color: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _idProduitEnModification == null ? '+ Nouveau produit' : '✏️ Modifier le produit',
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.blue),
+                      _idProduitEnModification == null
+                          ? '+ Nouveau produit'
+                          : '✏️ Modifier le produit',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.blue,
+                      ),
                     ),
                     const SizedBox(height: 16),
                     Wrap(
@@ -165,16 +210,86 @@ Future<void> _choisirImage() async {
                       runSpacing: 16.0,
                       children: [
                         _buildTextField("Nom", _nomController, isDesktop),
-                        _buildTextField("Code-barre", _codeBarreController, isDesktop),
+
+                        // --- CODE-BARRE + BOUTON SCANNER ---
+                        SizedBox(
+                          width: isDesktop ? 350 : double.infinity,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _codeBarreController,
+                                  decoration: InputDecoration(
+                                    labelText: "Code-barre",
+                                    prefixIcon: const Icon(Icons.qr_code_2),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              SizedBox(
+                                height: 56,
+                                child: ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF1E293B),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                                  ),
+                                  onPressed: _scannerCodeBarre,
+                                  child: const Icon(
+                                    Icons.qr_code_scanner,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        // --- CATÉGORIE AVEC DÉCORATION ---
                         SizedBox(
                           width: isDesktop ? 350 : double.infinity,
                           child: DropdownButtonFormField<String>(
                             value: _categorieSelectionnee,
-                            decoration: const InputDecoration(labelText: 'Catégorie', border: OutlineInputBorder()),
-                            items: _categories.map((cat) => DropdownMenuItem(value: cat, child: Text(cat))).toList(),
-                            onChanged: (val) => setState(() => _categorieSelectionnee = val!),
+                            icon: const Icon(Icons.arrow_drop_down),
+                            decoration: InputDecoration(
+                              labelText: 'Catégorie',
+                              prefixIcon: const Icon(Icons.category_outlined),
+                              filled: true,
+                              fillColor: Colors.grey.shade50,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide: BorderSide(color: Colors.grey.shade400),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide: const BorderSide(
+                                  color: Colors.blue,
+                                  width: 2,
+                                ),
+                              ),
+                            ),
+                            items: _categories
+                                .map((cat) => DropdownMenuItem(
+                                      value: cat,
+                                      child: Text(cat),
+                                    ))
+                                .toList(),
+                            onChanged: (val) {
+                              if (val != null) {
+                                setState(() => _categorieSelectionnee = val);
+                              }
+                            },
                           ),
                         ),
+
                         _buildTextField("Prix achat", _prixAchatController, isDesktop, isNumber: true),
                         _buildTextField("Prix vente", _prixVenteController, isDesktop, isNumber: true),
                         _buildTextField("Stock", _stockController, isDesktop, isNumber: true),
@@ -182,30 +297,44 @@ Future<void> _choisirImage() async {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    
-                    // Bouton Photo et aperçu
+
+                    // --- BOUTON PHOTO ET APERÇU ---
                     Row(
                       children: [
                         ElevatedButton.icon(
                           onPressed: _choisirImage,
                           icon: const Icon(Icons.photo),
                           label: const Text("Choisir une photo"),
-                          style: ElevatedButton.styleFrom(backgroundColor: Colors.grey.shade200, foregroundColor: Colors.black87),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.grey.shade200,
+                            foregroundColor: Colors.black87,
+                          ),
                         ),
                         const SizedBox(width: 16),
                         if (_imagePathSelectionnee != null)
                           ClipRRect(
                             borderRadius: BorderRadius.circular(8),
-                            child: Image.file(
-                              File(_imagePathSelectionnee!),
-                              width: 50, height: 50, fit: BoxFit.cover,
-                            ),
+                            child: _imagePathSelectionnee!.startsWith('http')
+                                ? Image.network(
+                                    _imagePathSelectionnee!,
+                                    width: 60,
+                                    height: 60,
+                                    fit: BoxFit.cover,
+                                  )
+                                : Image.file(
+                                    File(_imagePathSelectionnee!),
+                                    width: 60,
+                                    height: 60,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) =>
+                                        const Icon(Icons.broken_image, size: 40),
+                                  ),
                           ),
                       ],
                     ),
-                    const SizedBox(height: 20),
-                    
-                    // Boutons Enregistrer / Annuler
+                    const SizedBox(height: 16),
+
+                    // --- BOUTONS ENREGISTRER / ANNULER ---
                     Row(
                       children: [
                         ElevatedButton(
@@ -213,17 +342,20 @@ Future<void> _choisirImage() async {
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.blue,
                             foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
                           ),
-                          child: Text(_idProduitEnModification == null ? 'Enregistrer' : 'Mettre à jour'),
+                          child: Text(
+                            _idProduitEnModification == null
+                                ? 'Enregistrer le produit'
+                                : 'Mettre à jour',
+                          ),
                         ),
                         if (_idProduitEnModification != null) ...[
-                          const SizedBox(width: 16),
+                          const SizedBox(width: 12),
                           TextButton(
                             onPressed: _viderFormulaire,
-                            child: const Text('Annuler', style: TextStyle(color: Colors.red)),
+                            child: const Text('Annuler'),
                           ),
-                        ]
+                        ],
                       ],
                     ),
                   ],
@@ -231,95 +363,92 @@ Future<void> _choisirImage() async {
               ),
             ),
 
-            const SizedBox(height: 30),
+            const SizedBox(height: 24),
 
             // ================= LISTE DES PRODUITS =================
-            const Text('Liste des produits', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            const Text(
+              'Liste des produits',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 12),
-
             _isLoading
                 ? const Center(child: CircularProgressIndicator())
-                : Container(
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.grey.shade300),
-                    ),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: DataTable(
-                        headingRowColor: MaterialStateProperty.all(const Color(0xFF2C3E50)),
-                        headingTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                        columns: const [
-                          DataColumn(label: Text('PHOTO')),
-                          DataColumn(label: Text('NOM')),
-                          DataColumn(label: Text('CATÉGORIE')),
-                          DataColumn(label: Text('PRIX VENTE')),
-                          DataColumn(label: Text('STOCK')),
-                          DataColumn(label: Text('ACTIONS')),
-                        ],
-                        rows: _listeProduits.map((produit) {
-                          return DataRow(cells: [
-                            DataCell(
-                              produit.imagePath != null && File(produit.imagePath!).existsSync()
+                : _listeProduits.isEmpty
+                    ? const Text('Aucun produit enregistré.')
+                    : ListView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: _listeProduits.length,
+                        itemBuilder: (context, index) {
+                          final p = _listeProduits[index];
+                          return Card(
+                            child: ListTile(
+                              leading: p.imagePath != null
                                   ? ClipRRect(
-                                      borderRadius: BorderRadius.circular(4),
-                                      child: Image.file(File(produit.imagePath!), width: 40, height: 40, fit: BoxFit.cover),
+                                      borderRadius: BorderRadius.circular(6),
+                                      child: p.imagePath!.startsWith('http')
+                                          ? Image.network(
+                                              p.imagePath!,
+                                              width: 45,
+                                              height: 45,
+                                              fit: BoxFit.cover,
+                                            )
+                                          : Image.file(
+                                              File(p.imagePath!),
+                                              width: 45,
+                                              height: 45,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, __, ___) =>
+                                                  const Icon(Icons.inventory_2),
+                                            ),
                                     )
-                                  : const Icon(Icons.inventory, color: Colors.grey, size: 30),
-                            ),
-                            DataCell(Text(produit.nom, style: const TextStyle(fontWeight: FontWeight.bold))),
-                            DataCell(Text(produit.categorie ?? 'Non définie')),
-                            DataCell(Text('${produit.prixVente.toStringAsFixed(0)} Fcfa')),
-                            DataCell(Text(produit.quantite.toString())),
-                            DataCell(
-                              Row(
-                                children: [
-                                  TextButton(
-                                    onPressed: () => _preparerModification(produit),
-                                    style: TextButton.styleFrom(backgroundColor: Colors.orange, foregroundColor: Colors.white),
-                                    child: const Text('Modifier'),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  TextButton(
-                                    onPressed: () async {
-                                      await ProductService.supprimer(produit.id!);
-                                      _chargerProduits();
-                                    },
-                                    style: TextButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
-                                    child: const Text('Suppr.'),
-                                  ),
-                                ],
+                                  : const Icon(Icons.inventory_2),
+                              title: Text(
+                                p.nom,
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              subtitle: Text(
+                                '${p.categorie ?? '-'} • Vente: ${p.prixVente} FCFA • Stock: ${p.quantite}',
+                              ),
+                              trailing: IconButton(
+                                icon: const Icon(Icons.edit, color: Colors.blue),
+                                onPressed: () => _preparerModification(p),
                               ),
                             ),
-                          ]);
-                        }).toList(),
+                          );
+                        },
                       ),
-                    ),
-                  ),
-            const SizedBox(height: 40),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildTextField(String label, TextEditingController controller, bool isDesktop, {bool isNumber = false}) {
+  Widget _buildTextField(
+    String label,
+    TextEditingController controller,
+    bool isDesktop, {
+    bool isNumber = false,
+  }) {
     return SizedBox(
       width: isDesktop ? 350 : double.infinity,
-      child: TextField(
+      child: TextFormField(
         controller: controller,
-        keyboardType: isNumber ? TextInputType.number : TextInputType.text,
+        keyboardType: isNumber
+            ? const TextInputType.numberWithOptions(decimal: true)
+            : TextInputType.text,
         decoration: InputDecoration(
           labelText: label,
-          border: const OutlineInputBorder(),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+          ),
         ),
       ),
     );
   }
 }
+
+// ================= CHOIX IMAGE CAMÉRA / GALERIE =================
 Future<XFile?> pickImageAvecChoix(BuildContext context) async {
   final ImagePicker picker = ImagePicker();
 
@@ -363,4 +492,36 @@ Future<XFile?> pickImageAvecChoix(BuildContext context) async {
       );
     },
   );
+}
+
+// ================= PAGE DE SCAN CODE-BARRE =================
+class _ScannerCodeBarrePage extends StatefulWidget {
+  const _ScannerCodeBarrePage();
+
+  @override
+  State<_ScannerCodeBarrePage> createState() => _ScannerCodeBarrePageState();
+}
+
+class _ScannerCodeBarrePageState extends State<_ScannerCodeBarrePage> {
+  bool _scanned = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Scanner le code-barre')),
+      body: MobileScanner(
+        onDetect: (capture) {
+          if (_scanned) return;
+          final barcodes = capture.barcodes;
+          if (barcodes.isNotEmpty) {
+            final code = barcodes.first.rawValue;
+            if (code != null && code.isNotEmpty) {
+              _scanned = true;
+              Navigator.pop(context, code);
+            }
+          }
+        },
+      ),
+    );
+  }
 }
