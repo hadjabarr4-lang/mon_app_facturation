@@ -5,6 +5,8 @@ workflows:
     instance_type: mac_mini_m2
     environment:
       flutter: stable
+      android_signing:
+        - upload-keystore
     scripts:
       - name: Get Flutter packages
         script: |
