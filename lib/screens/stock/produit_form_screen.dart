@@ -27,7 +27,7 @@ class _ProduitFormScreenState extends State<ProduitFormScreen> {
 
   Future<void> _choisirImage() async {
     final picker = ImagePicker();
-    final img = await picker.pickImage(source: ImageSource.gallery, imageQuality: 70);
+    final img = await pickImageAvecChoix(context);
     if (img != null) setState(() => _imagePath = img.path);
   }
 
@@ -87,5 +87,49 @@ class _ProduitFormScreenState extends State<ProduitFormScreen> {
       keyboardType: number ? TextInputType.number : TextInputType.text,
       decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
     ),
+  );
+}
+Future<XFile?> pickImageAvecChoix(BuildContext context) async {
+  final ImagePicker picker = ImagePicker();
+
+  return showModalBottomSheet<XFile?>(
+    context: context,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+    ),
+    builder: (sheetContext) {
+      return SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt, color: Colors.blue),
+              title: const Text('Prendre une photo'),
+              onTap: () async {
+                final XFile? photo = await picker.pickImage(
+                  source: ImageSource.camera,
+                  imageQuality: 80,
+                );
+                if (sheetContext.mounted) {
+                  Navigator.pop(sheetContext, photo);
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library, color: Colors.green),
+              title: const Text('Choisir depuis la galerie'),
+              onTap: () async {
+                final XFile? photo = await picker.pickImage(
+                  source: ImageSource.gallery,
+                  imageQuality: 80,
+                );
+                if (sheetContext.mounted) {
+                  Navigator.pop(sheetContext, photo);
+                }
+              },
+            ),
+          ],
+        ),
+      );
+    },
   );
 }

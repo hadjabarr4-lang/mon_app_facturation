@@ -50,16 +50,15 @@ class _ProduitScreenState extends State<ProduitScreen> {
     }
   }
 
-  // 📸 Choisir une image
-  Future<void> _choisirImage() async {
-    final ImagePicker picker = ImagePicker();
-    final XFile? image = await picker.pickImage(source: ImageSource.gallery);
-    if (image != null) {
-      setState(() {
-        _imagePathSelectionnee = image.path;
-      });
-    }
+  // 📷 Choisir une image (Caméra ou Galerie)
+Future<void> _choisirImage() async {
+  final XFile? image = await pickImageAvecChoix(context);
+  if (image != null) {
+    setState(() {
+      _imagePathSelectionnee = image.path;
+    });
   }
+}
 
   // ✏️ Préparer la modification
   void _preparerModification(Produit produit) {
@@ -320,4 +319,48 @@ class _ProduitScreenState extends State<ProduitScreen> {
       ),
     );
   }
+}
+Future<XFile?> pickImageAvecChoix(BuildContext context) async {
+  final ImagePicker picker = ImagePicker();
+
+  return showModalBottomSheet<XFile?>(
+    context: context,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+    ),
+    builder: (sheetContext) {
+      return SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt, color: Colors.blue),
+              title: const Text('Prendre une photo'),
+              onTap: () async {
+                final XFile? photo = await picker.pickImage(
+                  source: ImageSource.camera,
+                  imageQuality: 80,
+                );
+                if (sheetContext.mounted) {
+                  Navigator.pop(sheetContext, photo);
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library, color: Colors.green),
+              title: const Text('Choisir depuis la galerie'),
+              onTap: () async {
+                final XFile? photo = await picker.pickImage(
+                  source: ImageSource.gallery,
+                  imageQuality: 80,
+                );
+                if (sheetContext.mounted) {
+                  Navigator.pop(sheetContext, photo);
+                }
+              },
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }
