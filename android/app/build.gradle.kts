@@ -1,18 +1,13 @@
 import java.io.FileInputStream
 import java.util.Properties
 
-val keystoreProperties = Properties()
-val keystorePropertiesFile = rootProject.file("key.properties")
-if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
-}
-
 plugins {
     id("com.android.application")
     id("kotlin-android")
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// --- Chargement de key.properties (UNE SEULE FOIS) ---
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
@@ -23,12 +18,6 @@ android {
     namespace = "com.example.mon_app_facturation"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
-
-    lint {
-        checkReleaseBuilds = false
-        abortOnError = false
-        disable += setOf("EasterEgg", "StopShip")
-    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -44,25 +33,25 @@ android {
     }
 
     signingConfigs {
-    create("release") {
-        if (keystorePropertiesFile.exists()) {
-            keyAlias = keystoreProperties["keyAlias"] as String
-            keyPassword = keystoreProperties["keyPassword"] as String
-            storeFile = file(keystoreProperties["storeFile"] as String)
-            storePassword = keystoreProperties["storePassword"] as String
+        create("release") {
+            if (keystorePropertiesFile.exists()) {
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+            }
         }
     }
-}
 
-buildTypes {
-    release {
-        signingConfig = if (keystorePropertiesFile.exists()) {
-            signingConfigs.getByName("release")
-        } else {
-            signingConfigs.getByName("debug")
+    buildTypes {
+        release {
+            signingConfig = if (keystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
-}
 }
 
 flutter {
