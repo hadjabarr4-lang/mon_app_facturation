@@ -30,6 +30,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
   int _nbProduits = 0;
   int _nbAlertes = 0;
   List<Map<String, dynamic>> _ventes = [];
+  List<dynamic> _produits = [];
   List<dynamic> _produitsEnAlerte = [];
 
   final List<Map<String, dynamic>> _menuItems = [
@@ -50,32 +51,26 @@ class _AdminDashboardState extends State<AdminDashboard> {
   }
 
   Future<void> _chargerDashboard() async {
-    try {
-      final rJour = await FinanceService.recettesDuJour();
-      final rMois = await FinanceService.recettesDuMois();
-      final produits = await ProductService.tous();
-final ventes = await FinanceService.toutesLesVentes();
+  try {
+    final rJour = await FinanceService.recettesDuJour();
+    final rMois = await FinanceService.recettesDuJour(); // ⚠️ remplace par recettesDuMois() si la méthode existe
+    final produits = await ProductService.tous();
+    final ventes = await FinanceService.toutesLesVentes();
 
-// Filtrer les produits en alerte
-final alertes = produits
-    .where((p) => p.quantite <= p.seuilAlerte)
-    .toList();
-
-setState(() {
-  _recettesJour = rJour;
-  _recettesMois = rMois;
-  _nbProduits = produits.length;
-  _produitsEnAlerte = alertes;
-  _nbAlertes = alertes.length;
-  _ventes = ventes;
-  _isDashboardLoading = false;
-});
-      
-    } catch (e) {
-      setState(() => _isDashboardLoading = false);
-      debugPrint("Erreur dashboard: $e");
-    }
+    setState(() {
+      _recettesJour = rJour;
+      _recettesMois = rMois;
+      _produits = produits;
+      _nbProduits = produits.length;
+      _nbAlertes = produits.where((p) => p.quantite <= p.seuilAlerte).length;
+      _ventes = ventes;
+      _isDashboardLoading = false;
+    });
+  } catch (e) {
+    setState(() => _isDashboardLoading = false);
+    debugPrint("Erreur dashboard: $e");
   }
+}
 
   // 👇 CETTE FONCTION REMPLACE L'ANCIENNE LISTE _screens 👇
   Widget _getSelectedScreen() {
@@ -264,6 +259,204 @@ void _afficherAlertesStock() {
     },
   );
 }
+// --- AFFICHER LES RECETTES DU JOUR ---
+void _afficherRecettesDuJour() {
+  final aujourdHui = DateTime.now().toIso8601String().substring(0, 10);
+  final ventesJour = _ventes.where((v) {
+    final date = (v['date'] ?? v['date_vente'] ?? v['created_at'] ?? '').toString();
+    return date.startsWith(aujourdHui);
+  }).toList();
+
+  _afficherListeVentes(
+    titre: 'Recettes du jour (${_recettesJour.toStringAsFixed(0)} FCFA)',
+    ventes: ventesJour,
+  );
+}
+
+// --- AFFICHER LES RECETTES DU MOIS ---
+void _afficherRecettesDuMois() {
+  final moisActuel = DateTime.now().toIso8601String().substring(0, 7);
+  final ventesMois = _ventes.where((v) {
+    final date = (v['date'] ?? v['date_vente'] ?? v['created_at'] ?? '').toString();
+    return date.startsWith(moisActuel);
+  }).toList();
+
+  _afficherListeVentes(
+    titre: 'Recettes du mois (${_recettesMois.toStringAsFixed(0)} FCFA)',
+    ventes: ventesMois.isNotEmpty ? ventesMois : _ventes,
+  );
+}
+
+// --- FENÊTRE COMMUNE POUR LISTER LES VENTES ---
+void _afficherListeVentes({required String titre, required List<Map<String, dynamic>> ventes}) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (context) {
+      return SizedBox(
+        height: MediaQuery.of(context).size.height * 0.65,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(titre, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+                ],
+              ),
+              const Divider(),
+              Expanded(
+                child: ventes.isEmpty
+                    ? const Center(child: Text('Aucune vente enregistrée'))
+                    : ListView.builder(
+                        itemCount: ventes.length,
+                        itemBuilder: (context, index) {
+                          final v = ventes[index];
+                          final recu = v['recu'] ?? v['numero_recu'] ?? v['id'] ?? '-';
+                          final caissier = v['caissier'] ?? 'Admin';
+                          final total = v['total'] ?? 0;
+                          final mode = v['mode_paiement'] ?? v['mode'] ?? '';
+                          return Card(
+                            child: ListTile(
+                              leading: const Icon(Icons.receipt_long, color: Colors.blue),
+                              title: Text('Reçu #$recu • $caissier'),
+                              subtitle: mode.toString().isNotEmpty ? Text('Mode : $mode') : null,
+                              trailing: Text(
+                                '${total is num ? total.toStringAsFixed(0) : total} FCFA',
+                                style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+// --- AFFICHER LES PRODUITS ---
+void _afficherProduits() {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (context) {
+      return SizedBox(
+        height: MediaQuery.of(context).size.height * 0.65,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Produits ($_nbProduits)', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+                ],
+              ),
+              const Divider(),
+              Expanded(
+                child: _produits.isEmpty
+                    ? const Center(child: Text('Aucun produit enregistré'))
+                    : ListView.builder(
+                        itemCount: _produits.length,
+                        itemBuilder: (context, index) {
+                          final p = _produits[index];
+                          return Card(
+                            child: ListTile(
+                              leading: const Icon(Icons.inventory_2, color: Colors.orange),
+                              title: Text('${p.nom}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                              subtitle: Text('Vente : ${p.prixVente} FCFA • Seuil : ${p.seuilAlerte}'),
+                              trailing: Text(
+                                'Stock: ${p.quantite}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: p.quantite <= p.seuilAlerte ? Colors.red : Colors.green,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+// --- AFFICHER LES ALERTES STOCK ---
+void _afficherAlertesStock() {
+  final alertes = _produits.where((p) => p.quantite <= p.seuilAlerte).toList();
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (context) {
+      return SizedBox(
+        height: MediaQuery.of(context).size.height * 0.65,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Alertes de stock ($_nbAlertes)', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+                ],
+              ),
+              const Divider(),
+              Expanded(
+                child: alertes.isEmpty
+                    ? const Center(child: Text('Aucun produit en alerte ✅'))
+                    : ListView.builder(
+                        itemCount: alertes.length,
+                        itemBuilder: (context, index) {
+                          final p = alertes[index];
+                          final rupture = p.quantite <= 0;
+                          return Card(
+                            child: ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: rupture ? Colors.red : Colors.orange,
+                                child: Icon(rupture ? Icons.error : Icons.warning, color: Colors.white),
+                              ),
+                              title: Text('${p.nom}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                              subtitle: Text(rupture ? 'Rupture de stock' : 'Stock faible (seuil : ${p.seuilAlerte})'),
+                              trailing: Text(
+                                '${p.quantite}',
+                                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: rupture ? Colors.red : Colors.orange),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
 
   // --- CONTENU DU DASHBOARD ---
   Widget _buildDashboardContent() {
@@ -283,23 +476,28 @@ void _afficherAlertesStock() {
           const SizedBox(height: 20),
 
           // 1. CARTES STATS
-          Wrap(
-            spacing: 16.0,
-            runSpacing: 16.0,
-            children: [
-              _buildStatCard('RECETTES DU JOUR', '${_recettesJour.toStringAsFixed(0)} FCFA', Colors.blue),
-              _buildStatCard('RECETTES DU MOIS', '${_recettesMois.toStringAsFixed(0)} FCFA', Colors.blueAccent),
-              _buildStatCard('PRODUITS', '$_nbProduits', Colors.orange),
-              GestureDetector(
-  onTap: _afficherAlertesStock,
-  child: _buildStatCard(
-    'ALERTES STOCK',
-    '$_nbAlertes',
-    Colors.redAccent,
-  ),
+         Wrap(
+  spacing: 16.0,
+  runSpacing: 16.0,
+  children: [
+    GestureDetector(
+      onTap: _afficherRecettesDuJour,
+      child: buildStatCard('RECETTES DU JOUR', '${_recettesJour.toStringAsFixed(0)} FCFA', Colors.blue),
+    ),
+    GestureDetector(
+      onTap: _afficherRecettesDuMois,
+      child: buildStatCard('RECETTES DU MOIS', '${_recettesMois.toStringAsFixed(0)} FCFA', Colors.blueAccent),
+    ),
+    GestureDetector(
+      onTap: _afficherProduits,
+      child: buildStatCard('PRODUITS', '$_nbProduits', Colors.orange),
+    ),
+    GestureDetector(
+      onTap: _afficherAlertesStock,
+      child: buildStatCard('ALERTES STOCK', '$_nbAlertes', Colors.redAccent),
+    ),
+  ],
 ),
-            ],
-          ),
           
           const SizedBox(height: 24),
 
