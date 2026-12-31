@@ -6,7 +6,6 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'dart:convert'; // Pour décoder le code-barres
 
 class VenteScreen extends StatefulWidget {
   const VenteScreen({Key? key}) : super(key: key);
@@ -23,161 +22,100 @@ class LigneVente {
 }
 
 class _VenteScreenState extends State<VenteScreen> {
-  // Contrôleurs
+  List<Produit> _produits = [];
+  List<LigneVente> _panier = [];
+  bool _isLoading = true;
+
   final _clientNomController = TextEditingController();
-  final _searchController = TextEditingController();
-  final _acompteController = TextEditingController(text: '0');
+  final _acompteController = TextEditingController();
   final _remarqueController = TextEditingController();
 
-  // Variables d'état
-  List<Produit> _produits = [];
-  List<Produit> _produitsFiltres = [];
-  List<LigneVente> _panier = [];
   String _modePaiement = 'Espèces';
   String _typeVente = 'Normal';
-  // Fonction pour scanner un code-barres
-Future<void> _scannerCodeBarre() async {
-  final code = await Navigator.push(
-    context,
-    MaterialPageRoute(builder: (context) => const _ScannerScreen()),
-  );
-
-  if (code != null) {
-    // On cherche le produit avec ce code-barres dans notre liste
-    try {
-      final produit = await ProductService.parCodeBarre(code);
-      if (produit != null) {
-        if (produit.quantite > 0) {
-          _ajouterAuPanier(produit);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('${produit.nom} ajouté au panier !'), backgroundColor: Colors.green),
-          );
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Ce produit est en rupture de stock !'), backgroundColor: Colors.orange),
-          );
-        }
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Aucun produit trouvé avec ce code-barres.'), backgroundColor: Colors.red),
-        );
-      }
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erreur : $e'), backgroundColor: Colors.red),
-      );
-    }
-  }
-}
 
   @override
   void initState() {
     super.initState();
     _chargerProduits();
-    _searchController.addListener(_filtrerProduits);
-  }
-
-  @override
-  void dispose() {
-    _clientNomController.dispose();
-    _searchController.dispose();
-    _acompteController.dispose();
-    _remarqueController.dispose();
-    super.dispose();
   }
 
   Future<void> _chargerProduits() async {
+    setState(() => _isLoading = true);
     try {
-      final prods = await ProductService.tous();
+      final produits = await ProductService.tous();
+      if (!mounted) return;
       setState(() {
-        _produits = prods;
-        _produitsFiltres = [];
+        _produits = produits;
+        _isLoading = false;
       });
     } catch (e) {
-      debugPrint("Erreur de chargement des produits : $e");
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      debugPrint('Erreur chargement produits : $e');
     }
   }
 
-  void _filtrerProduits() {
-    final query = _searchController.text.toLowerCase();
-    if (query.isEmpty) {
-      setState(() => _produitsFiltres = []);
-    } else {
-      setState(() {
-        _produitsFiltres = _produits
-            .where((p) => p.nom.toLowerCase().contains(query) && p.quantite > 0)
-            .toList();
-      });
-    }
-  }
+  double get _total =>
+      _panier.fold(0.0, (sum, item) => sum + item.total);
 
-  void _ajouterAuPanier(Produit produit) {
+  void _ajouterAuPanier(Produit p) {
     setState(() {
-      final index = _panier.indexWhere((item) => item.produit.id == produit.id);
-      if (index != -1) {
-        // Le produit est déjà dans le panier
-        if (_panier[index].quantite < produit.quantite) {
-          _panier[index].quantite++;
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Stock maximum atteint pour ce produit.')),
-          );
-        }
+      final index = _panier.indexWhere((l) => l.produit.id == p.id);
+      if (index >= 0) {
+        _panier[index].quantite++;
       } else {
-        // Nouveau produit
-        _panier.add(LigneVente(produit, 1));
+        _panier.add(LigneVente(p, 1));
       }
-      _searchController.clear();
-      _produitsFiltres = [];
     });
   }
 
-  double get _total {
-    return _panier.fold(0, (sum, item) => sum + item.total);
-  }
-
-  double get _resteAPayer {
-    final acompte = double.tryParse(_acompteController.text) ?? 0;
-    final reste = _total - acompte;
-    return reste < 0 ? 0 : reste;
+  void _retirerDuPanier(int index) {
+    setState(() {
+      if (_panier[index].quantite > 1) {
+        _panier[index].quantite--;
+      } else {
+        _panier.removeAt(index);
+      }
+    });
   }
 
   Future<void> _validerVente() async {
     if (_panier.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Le panier est vide !'), backgroundColor: Colors.red),
+        const SnackBar(content: Text('Le panier est vide.')),
       );
       return;
     }
 
+    final montantRecu = double.tryParse(_acompteController.text) ?? 0.0;
+    final acompte = montantRecu > _total ? _total : montantRecu;
+
     try {
-      // 1. Enregistrer la vente dans la caisse
-      final acompte = double.tryParse(_acompteController.text) ?? 0.0;
+      await FinanceService.vendre(
+        _total,
+        _modePaiement,
+        acompte: acompte,
+        clientNom: _clientNomController.text,
+        remarque: _remarqueController.text,
+        caissier: 'Admin',
+      );
 
-await FinanceService.vendre(
-  _total,
-  _modePaiement,
-  acompte: acompte,
-  clientNom: _clientNomController.text,
-  remarque: _remarqueController.text,
-  caissier: 'Admin',
-);
-
-      // 2. Déduire le stock pour chaque produit
       for (var item in _panier) {
         await ProductService.deduireStock(item.produit.id!, item.quantite);
       }
 
-      // 3. Générer le reçu PDF
       await _genererRecu();
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Vente validée avec succès !'), backgroundColor: Colors.green),
-        );
-        Navigator.pop(context); // Retour à l'accueil
-      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Vente validée avec succès !'),
+          backgroundColor: Colors.green,
+        ),
+      );
+      Navigator.pop(context, true);
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Erreur : $e'), backgroundColor: Colors.red),
       );
@@ -185,348 +123,417 @@ await FinanceService.vendre(
   }
 
   Future<void> _genererRecu() async {
-  final pdf = pw.Document();
-  final client = _clientNomController.text.isEmpty
-      ? "Client Inconnu"
-      : _clientNomController.text;
+    final pdf = pw.Document();
+    final client = _clientNomController.text.isEmpty
+        ? "Client Inconnu"
+        : _clientNomController.text;
 
-  final acompte = double.tryParse(_acompteController.text) ?? 0.0;
-  final reste = _total - acompte;
+    final montantRecu = double.tryParse(_acompteController.text) ?? 0.0;
+    final reste = _total - montantRecu;
+    final resteAPayer = reste > 0 ? reste : 0.0;
+    final monnaie = reste < 0 ? -reste : 0.0;
 
-  pdf.addPage(
-    pw.Page(
-      pageFormat: PdfPageFormat.a5,
-      build: (pw.Context context) {
-        return pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Center(
-              child: pw.Text(
-                'MON APP FACTURATION',
-                style: pw.TextStyle(
-                  fontSize: 20,
-                  fontWeight: pw.FontWeight.bold,
+    pdf.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a5,
+        build: (pw.Context context) {
+          return pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Center(
+                child: pw.Text(
+                  'MON APP FACTURATION',
+                  style: pw.TextStyle(
+                    fontSize: 20,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
                 ),
               ),
-            ),
-            pw.SizedBox(height: 10),
-            pw.Text('Client : $client'),
-            pw.Text('Date : ${DateTime.now().toString().substring(0, 16)}'),
-            pw.Divider(),
-            pw.Text(
-              'Détails :',
-              style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-            ),
-            pw.SizedBox(height: 5),
-
-            // --- Liste des produits ---
-            ..._panier.map((item) {
-              return pw.Row(
+              pw.SizedBox(height: 10),
+              pw.Text('Client : $client'),
+              pw.Text('Date : ${DateTime.now().toString().substring(0, 16)}'),
+              pw.Divider(),
+              pw.Text(
+                'Détails :',
+                style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+              ),
+              pw.SizedBox(height: 5),
+              ..._panier.map((item) {
+                return pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text('${item.quantite}x ${item.produit.nom}'),
+                    pw.Text('${item.total.toStringAsFixed(0)} FCFA'),
+                  ],
+                );
+              }),
+              pw.Divider(),
+              pw.SizedBox(height: 5),
+              pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Text('${item.quantite}x ${item.produit.nom}'),
-                  pw.Text('${item.total.toStringAsFixed(0)} FCFA'),
+                  pw.Text(
+                    'TOTAL :',
+                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                  ),
+                  pw.Text(
+                    '${_total.toStringAsFixed(0)} FCFA',
+                    style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                  ),
                 ],
-              );
-            }),
-
-            pw.Divider(),
-            pw.SizedBox(height: 5),
-
-            // --- TOTAL ---
-            pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Text(
-                  'TOTAL :',
-                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                ),
-                pw.Text(
-                  '${_total.toStringAsFixed(0)} FCFA',
-                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                ),
-              ],
-            ),
-
-            // --- ACOMPTE ET RESTE ---
-            if (acompte > 0) ...[
+              ),
               pw.SizedBox(height: 4),
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Text('Acompte :'),
-                  pw.Text('${acompte.toStringAsFixed(0)} FCFA'),
+                  pw.Text('Montant reçu :'),
+                  pw.Text('${montantRecu.toStringAsFixed(0)} FCFA'),
                 ],
               ),
-              pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                children: [
-                  pw.Text(
-                    'Reste à payer :',
-                    style: pw.TextStyle(
-                      color: PdfColors.red,
-                      fontWeight: pw.FontWeight.bold,
+              if (resteAPayer > 0)
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      'Reste à payer :',
+                      style: pw.TextStyle(
+                        color: PdfColors.red,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
                     ),
-                  ),
-                  pw.Text(
-                    '${reste.toStringAsFixed(0)} FCFA',
-                    style: pw.TextStyle(
-                      color: PdfColors.red,
-                      fontWeight: pw.FontWeight.bold,
+                    pw.Text(
+                      '${resteAPayer.toStringAsFixed(0)} FCFA',
+                      style: pw.TextStyle(
+                        color: PdfColors.red,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              if (monnaie > 0)
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      'Monnaie à rendre :',
+                      style: pw.TextStyle(
+                        color: PdfColors.green,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                    pw.Text(
+                      '${monnaie.toStringAsFixed(0)} FCFA',
+                      style: pw.TextStyle(
+                        color: PdfColors.green,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              if (_remarqueController.text.isNotEmpty) ...[
+                pw.SizedBox(height: 8),
+                pw.Text(
+                  'Remarque : ${_remarqueController.text}',
+                  style: const pw.TextStyle(fontSize: 10),
+                ),
+              ],
+              pw.SizedBox(height: 20),
+              pw.Center(child: pw.Text('Merci de votre visite !')),
             ],
+          );
+        },
+      ),
+    );
 
-            // --- REMARQUE ---
-            if (_remarqueController.text.isNotEmpty) ...[
-              pw.SizedBox(height: 8),
-              pw.Text(
-                'Remarque : ${_remarqueController.text}',
-                style: const pw.TextStyle(fontSize: 10),
-              ),
-            ],
+    await Printing.layoutPdf(
+      onLayout: (PdfPageFormat format) async => pdf.save(),
+      name: 'Recu_$client.pdf',
+    );
+  }
 
-            pw.SizedBox(height: 20),
-            pw.Center(child: pw.Text('Merci de votre visite !')),
-          ],
+  Future<void> _scannerCodeBarre() async {
+    final result = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const _ScannerCodeBarrePage()),
+    );
+    if (result != null && result.isNotEmpty) {
+      final produit = await ProductService.parCodeBarre(result);
+      if (produit != null) {
+        _ajouterAuPanier(produit);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${produit.nom} ajouté au panier')),
         );
-      },
-    ),
-  );
+      } else {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Aucun produit trouvé avec ce code-barres.')),
+        );
+      }
+    }
+  }
 
-  await Printing.layoutPdf(
-    onLayout: (PdfPageFormat format) async => pdf.save(),
-    name: 'Recu_$client.pdf',
-  );
-}
   @override
   Widget build(BuildContext context) {
+    final montantRecu = double.tryParse(_acompteController.text) ?? 0.0;
+    final reste = _total - montantRecu;
+    final resteAPayer = reste > 0 ? reste : 0.0;
+    final monnaie = reste < 0 ? -reste : 0.0;
+
     return Scaffold(
       backgroundColor: const Color(0xFFF5F6F8),
       appBar: AppBar(
-        title: const Text("Nouvelle vente", style: TextStyle(color: Colors.white)),
+        title: const Text('Nouvelle vente', style: TextStyle(color: Colors.white)),
         backgroundColor: const Color(0xFF1E1E2C),
         iconTheme: const IconThemeData(color: Colors.white),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Client
-            TextField(
-              controller: _clientNomController,
-              decoration: const InputDecoration(labelText: 'Nom du client', border: OutlineInputBorder(), filled: true, fillColor: Colors.white),
-            ),
-            const SizedBox(height: 16),
-
-            // Recherche
-            TextField(
-  controller: _searchController,
-  decoration: InputDecoration(
-    hintText: 'Rechercher un produit à ajouter',
-    prefixIcon: const Icon(Icons.search),
-    // 👇 Ajout de l'icône de scan à droite
-    suffixIcon: IconButton(
-      icon: const Icon(Icons.qr_code_scanner, color: Colors.blue),
-      onPressed: _scannerCodeBarre,
-    ),
-    border: const OutlineInputBorder(),
-    filled: true,
-    fillColor: Colors.white,
-  ),
-),
-            
-            // Résultats de recherche
-            if (_produitsFiltres.isNotEmpty)
-              Container(
-                color: Colors.white,
-                constraints: const BoxConstraints(maxHeight: 150),
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: _produitsFiltres.length,
-                  itemBuilder: (context, index) {
-                    final p = _produitsFiltres[index];
-                    return ListTile(
-                      title: Text(p.nom),
-                      subtitle: Text('Stock: ${p.quantite} | ${p.prixVente} FCFA'),
-                      onTap: () => _ajouterAuPanier(p),
-                    );
-                  },
-                ),
-              ),
-
-            const SizedBox(height: 16),
-            
-            // Panier
-            const Text("Panier", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            if (_panier.isEmpty)
-               const Padding(
-                 padding: EdgeInsets.all(8.0),
-                 child: Text("Aucun article dans le panier", style: TextStyle(color: Colors.grey)),
-               )
-            else
-              ..._panier.map((item) => Card(
-                child: ListTile(
-                  title: Text(item.produit.nom),
-                  subtitle: Text('${item.total.toStringAsFixed(0)} FCFA'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // --- PRODUITS DISPONIBLES ---
+                  const Text('Produits', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  Row(
                     children: [
-                      IconButton(
-                        icon: const Icon(Icons.remove_circle, color: Colors.red),
-                        onPressed: () {
-                          setState(() {
-                            if (item.quantite > 1) {
-                              item.quantite--;
-                            } else {
-                              _panier.remove(item);
-                            }
-                          });
-                        },
+                      Expanded(
+                        child: TextField(
+                          decoration: const InputDecoration(
+                            hintText: 'Rechercher un produit...',
+                            prefixIcon: Icon(Icons.search),
+                            border: OutlineInputBorder(),
+                          ),
+                          onSubmitted: (val) {},
+                        ),
                       ),
-                      Text('${item.quantite}'),
-                      IconButton(
-                        icon: const Icon(Icons.add_circle, color: Colors.green),
-                        onPressed: () {
-                          if (item.quantite < item.produit.quantite) {
-                            setState(() => item.quantite++);
-                          }
-                        },
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        height: 56,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF1E293B),
+                          ),
+                          onPressed: _scannerCodeBarre,
+                          child: const Icon(Icons.qr_code_scanner, color: Colors.white),
+                        ),
                       ),
                     ],
                   ),
-                ),
-              )),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _produits.map((p) {
+                      return ActionChip(
+                        label: Text('${p.nom} (${p.prixVente.toStringAsFixed(0)})'),
+                        onPressed: () => _ajouterAuPanier(p),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
 
-            const SizedBox(height: 16),
-            const Divider(),
+                  // --- PANIER ---
+                  const Text('Panier', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  if (_panier.isEmpty)
+                    const Text('Panier vide')
+                  else
+                    ..._panier.asMap().entries.map((entry) {
+                      final index = entry.key;
+                      final item = entry.value;
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        child: ListTile(
+                          title: Text(item.produit.nom),
+                          subtitle: Text('${item.produit.prixVente.toStringAsFixed(0)} FCFA'),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.remove_circle, color: Colors.red),
+                                onPressed: () => _retirerDuPanier(index),
+                              ),
+                              Text('${item.quantite}'),
+                              IconButton(
+                                icon: const Icon(Icons.add_circle, color: Colors.green),
+                                onPressed: () => _ajouterAuPanier(item.produit),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                  const SizedBox(height: 16),
 
-            // Type de vente
-            const Text("Type de vente", style: TextStyle(fontWeight: FontWeight.bold)),
-            RadioGroup<String>(
-  groupValue: _typeVente,
-  onChanged: (val) => setState(() => _typeVente = val!),
-  child: const Row(
-    children: [
-      Radio<String>(value: 'Normal'),
-      Text('Normal'),
-      SizedBox(width: 20),
-      Radio<String>(value: 'Crédit'),
-      Text('Crédit'),
-    ],
-  ),
-),
+                  // --- CLIENT ---
+                  TextField(
+                    controller: _clientNomController,
+                    decoration: const InputDecoration(
+                      labelText: 'Nom du client (optionnel)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
 
-            // Modalité
-            const Text("Modalité de paiement", style: TextStyle(fontWeight: FontWeight.bold)),
-            DropdownButtonFormField<String>(
-              value: _modePaiement,
-              decoration: const InputDecoration(border: OutlineInputBorder(), filled: true, fillColor: Colors.white),
-              items: ['Espèces', 'Mobile Money', 'Carte'].map((mode) => DropdownMenuItem(value: mode, child: Text(mode))).toList(),
-              onChanged: (val) => setState(() => _modePaiement = val!),
-            ),
-            const SizedBox(height: 16),
+                  // --- TYPE DE VENTE ---
+                  const Text('Type de vente', style: TextStyle(fontWeight: FontWeight.bold)),
+                  Row(
+                    children: [
+                      Radio<String>(
+                        value: 'Normal',
+                        groupValue: _typeVente,
+                        onChanged: (v) => setState(() => _typeVente = v!),
+                      ),
+                      const Text('Normal'),
+                      Radio<String>(
+                        value: 'Crédit',
+                        groupValue: _typeVente,
+                        onChanged: (v) => setState(() => _typeVente = v!),
+                      ),
+                      const Text('Crédit'),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
 
-            // Acompte et Remarque
-            TextField(
-              controller: _acompteController,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Acompte à payer (FCFA)', border: OutlineInputBorder(), filled: true, fillColor: Colors.white),
-              onChanged: (val) => setState(() {}),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _remarqueController,
-              decoration: const InputDecoration(labelText: 'Remarque / Instructions client', border: OutlineInputBorder(), filled: true, fillColor: Colors.white, alignLabelWithHint: true),
-              maxLines: 2,
-            ),
+                  // --- MODE DE PAIEMENT ---
+                  const Text('Modalité de paiement', style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 6),
+                  DropdownButtonFormField<String>(
+                    value: _modePaiement,
+                    decoration: const InputDecoration(border: OutlineInputBorder()),
+                    items: const [
+                      DropdownMenuItem(value: 'Espèces', child: Text('Espèces')),
+                      DropdownMenuItem(value: 'Mobile Money', child: Text('Mobile Money')),
+                      DropdownMenuItem(value: 'Carte', child: Text('Carte')),
+                    ],
+                    onChanged: (v) => setState(() => _modePaiement = v!),
+                  ),
+                  const SizedBox(height: 12),
 
-            const SizedBox(height: 24),
+                  // --- ACOMPTE ---
+                  TextField(
+                    controller: _acompteController,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Montant reçu (FCFA)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
 
-            // Résumé
-            Card(
-              elevation: 2,
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  children: [
-                    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                      const Text('Montant total', style: TextStyle(fontSize: 16)),
-                      Text('${_total.toStringAsFixed(0)} FCFA', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                    ]),
-                    const SizedBox(height: 8),
-                    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                      const Text('Acompte'),
-                      Text('${(double.tryParse(_acompteController.text) ?? 0).toStringAsFixed(0)} FCFA'),
-                    ]),
-                    const Divider(),
-                    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                      const Text('Reste à payer', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
-                      Text('${_resteAPayer.toStringAsFixed(0)} FCFA', style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 18)),
-                    ]),
-                  ],
-                ),
+                  // --- REMARQUE ---
+                  TextField(
+                    controller: _remarqueController,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Remarque / Instructions client',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // --- RESUME ---
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text('Montant total'),
+                              Text('${_total.toStringAsFixed(0)} FCFA',
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text('Montant reçu'),
+                              Text('${montantRecu.toStringAsFixed(0)} FCFA'),
+                            ],
+                          ),
+                          const Divider(),
+                          if (resteAPayer > 0)
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text('Reste à payer',
+                                    style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                                Text('${resteAPayer.toStringAsFixed(0)} FCFA',
+                                    style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                              ],
+                            ),
+                          if (monnaie > 0)
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text('Monnaie à rendre',
+                                    style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
+                                Text('${monnaie.toStringAsFixed(0)} FCFA',
+                                    style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // --- VALIDER ---
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton.icon(
+                      onPressed: _validerVente,
+                      icon: const Icon(Icons.check, color: Colors.white),
+                      label: const Text(
+                        'Valider et générer le reçu',
+                        style: TextStyle(fontSize: 16, color: Colors.white),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.green,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(25),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-
-            const SizedBox(height: 24),
-
-            // Bouton Valider
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton.icon(
-                onPressed: _validerVente,
-                icon: const Icon(Icons.check, color: Colors.white),
-                label: const Text('Valider et générer le reçu', style: TextStyle(fontSize: 16, color: Colors.white)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 30),
-          ],
-        ),
-      ),
     );
   }
 }
 
-// Écran dédié au scan
-class _ScannerScreen extends StatefulWidget {
-  const _ScannerScreen();
+class _ScannerCodeBarrePage extends StatefulWidget {
+  const _ScannerCodeBarrePage();
 
   @override
-  State<_ScannerScreen> createState() => _ScannerScreenState();
+  State<_ScannerCodeBarrePage> createState() => _ScannerCodeBarrePageState();
 }
 
-class _ScannerScreenState extends State<_ScannerScreen> {
-  final MobileScannerController controller = MobileScannerController();
-  bool _isScanned = false;
+class _ScannerCodeBarrePageState extends State<_ScannerCodeBarrePage> {
+  bool _scanned = false;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Scanner le code-barres'),
-        backgroundColor: const Color(0xFF1E1E2C),
-      ),
+      appBar: AppBar(title: const Text('Scanner le code-barre')),
       body: MobileScanner(
-        controller: controller,
         onDetect: (capture) {
-          if (_isScanned) return; // Évite de scanner plusieurs fois d'affilée
-          
-          final List<Barcode> barcodes = capture.barcodes;
-          for (final barcode in barcodes) {
-            if (barcode.rawValue != null) {
-              _isScanned = true;
-              // On renvoie le code scanné à l'écran précédent
-              Navigator.pop(context, barcode.rawValue); 
-              break;
+          if (_scanned) return;
+          final barcodes = capture.barcodes;
+          if (barcodes.isNotEmpty) {
+            final code = barcodes.first.rawValue;
+            if (code != null && code.isNotEmpty) {
+              _scanned = true;
+              Navigator.pop(context, code);
             }
           }
         },
