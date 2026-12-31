@@ -11,6 +11,7 @@ import 'vente/vente_screen.dart';
 import 'stock/achat_screen.dart';
 import 'finance/rapport_screen.dart';
 import 'utilisateur_screen.dart';
+import 'admin_login_screen.dart';
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({Key? key}) : super(key: key);
@@ -22,6 +23,7 @@ class AdminDashboard extends StatefulWidget {
 class _AdminDashboardState extends State<AdminDashboard> {
   int _selectedIndex = 0;
   bool _isDashboardLoading = true;
+  bool _adminAuthentifie = false;
 
   // Variables pour les stats
   double _recettesJour = 0;
@@ -71,7 +73,15 @@ class _AdminDashboardState extends State<AdminDashboard> {
   }
 
   Widget _getSelectedScreen() {
-    switch (_selectedIndex) {
+  if (!_adminAuthentifie) {
+    return AdminLoginScreen(
+      onSuccess: () {
+        setState(() => _adminAuthentifie = true);
+      },
+    );
+  }
+
+  switch (_selectedIndex) {
       case 0:
         return _buildDashboardContent();
       case 1:
