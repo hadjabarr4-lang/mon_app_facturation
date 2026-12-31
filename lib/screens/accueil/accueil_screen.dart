@@ -295,8 +295,10 @@ void _afficherDetailVente(Map<String, dynamic> vente) {
         ),
         subtitle: Text(
           reste > 0
-              ? 'Reste à payer : ${reste.toStringAsFixed(0)} FCFA'
-              : '${mode.toString()} • Payé',
+    ? 'Reste à payer : ${reste.toStringAsFixed(0)} FCFA'
+    : (acompte > montant
+        ? 'Payé • Monnaie rendue : ${(acompte - montant).toStringAsFixed(0)} FCFA'
+        : '${mode.toString()} • Payé'),
           style: TextStyle(
             color: reste > 0 ? Colors.red : Colors.grey,
             fontWeight: reste > 0 ? FontWeight.bold : FontWeight.normal,
