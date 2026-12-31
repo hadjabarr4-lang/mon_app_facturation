@@ -36,6 +36,11 @@ class _AchatScreenState extends State<AchatScreen> {
       setState(() {
         _produits = prods;
         _achats = achats;
+        // Si le produit sélectionné n'existe plus dans la liste, on le remet à null
+        if (_produitSelectionne != null &&
+            !_produits.any((p) => p.id == _produitSelectionne!.id)) {
+          _produitSelectionne = null;
+        }
         _isLoading = false;
       });
     } catch (e) {
@@ -97,6 +102,10 @@ class _AchatScreenState extends State<AchatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final produitsValides = _produits
+        .where((p) => p.id != null && p.id!.isNotEmpty)
+        .toList();
+
     return Scaffold(
       backgroundColor: const Color(0xFFF5F6F8),
       appBar: AppBar(
@@ -120,27 +129,48 @@ class _AchatScreenState extends State<AchatScreen> {
                       padding: const EdgeInsets.all(16),
                       child: Column(
                         children: [
+                          // Petit diagnostic visible
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Produits disponibles : ${produitsValides.length}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+
                           DropdownButtonFormField<String>(
-                            value: _produitSelectionne?.id,
+                            value: _produitSelectionne?.id != null &&
+                                    produitsValides
+                                        .any((p) => p.id == _produitSelectionne!.id)
+                                ? _produitSelectionne!.id
+                                : null,
                             isExpanded: true,
                             decoration: const InputDecoration(
                               labelText: 'Produit',
                               border: OutlineInputBorder(),
                             ),
-                            items: _produits
-                                .where((p) => p.id != null && p.id!.isNotEmpty)
+                            hint: produitsValides.isEmpty
+                                ? const Text('Aucun produit enregistré')
+                                : const Text('Choisir un produit'),
+                            items: produitsValides
                                 .map((p) => DropdownMenuItem<String>(
-                                      value: p.id,
+                                      value: p.id!,
                                       child: Text(p.nom),
                                     ))
                                 .toList(),
-                            onChanged: (val) {
-                              if (val == null) return;
-                              setState(() {
-                                _produitSelectionne = _produits
-                                    .firstWhere((p) => p.id == val);
-                              });
-                            },
+                            onChanged: produitsValides.isEmpty
+                                ? null
+                                : (val) {
+                                    if (val == null) return;
+                                    setState(() {
+                                      _produitSelectionne = produitsValides
+                                          .firstWhere((p) => p.id == val);
+                                    });
+                                  },
                           ),
                           const SizedBox(height: 12),
                           Row(
@@ -159,7 +189,9 @@ class _AchatScreenState extends State<AchatScreen> {
                               Expanded(
                                 child: TextField(
                                   controller: _prixController,
-                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                  keyboardType: const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
                                   decoration: const InputDecoration(
                                     labelText: 'Prix achat',
                                     border: OutlineInputBorder(),
@@ -227,7 +259,8 @@ class _AchatScreenState extends State<AchatScreen> {
                                   DataCell(Text(date)),
                                   DataCell(Text(a.produitNom)),
                                   DataCell(Text('${a.quantite}')),
-                                  DataCell(Text('${a.total.toStringAsFixed(0)} FCFA')),
+                                  DataCell(Text(
+                                      '${a.total.toStringAsFixed(0)} FCFA')),
                                 ],
                               );
                             }).toList(),
