@@ -81,16 +81,27 @@ try {
           )
         ''');
 
-        // 6. Table Ventes
-        await db.execute('''
-          CREATE TABLE ventes(
-            id TEXT PRIMARY KEY,
-            montant_total REAL,
-            mode_paiement TEXT,
-            date TEXT
-          )
-        ''');
+       // 6. Table Ventes
+await db.execute('''
+  CREATE TABLE ventes(
+    id TEXT PRIMARY KEY,
+    client_nom TEXT,
+    montant_total REAL,
+    acompte REAL DEFAULT 0,
+    reste REAL DEFAULT 0,
+    mode_paiement TEXT,
+    remarque TEXT,
+    caissier TEXT,
+    date TEXT
+  )
+''');
 
+// Migration : ajouter les nouvelles colonnes à la table ventes si elles manquent
+try { await db.execute('ALTER TABLE ventes ADD COLUMN client_nom TEXT'); } catch (_) {}
+try { await db.execute('ALTER TABLE ventes ADD COLUMN acompte REAL DEFAULT 0'); } catch (_) {}
+try { await db.execute('ALTER TABLE ventes ADD COLUMN reste REAL DEFAULT 0'); } catch (_) {}
+try { await db.execute('ALTER TABLE ventes ADD COLUMN remarque TEXT'); } catch (_) {}
+try { await db.execute('ALTER TABLE ventes ADD COLUMN caissier TEXT'); } catch (_) {}
         // 7. Table Achats
         await db.execute('''
           CREATE TABLE achats(

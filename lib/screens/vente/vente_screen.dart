@@ -152,7 +152,16 @@ Future<void> _scannerCodeBarre() async {
 
     try {
       // 1. Enregistrer la vente dans la caisse
-      await FinanceService.vendre(_total, _modePaiement);
+      final acompte = double.tryParse(_acompteController.text) ?? 0.0;
+
+await FinanceService.vendre(
+  _total,
+  _modePaiement,
+  acompte: acompte,
+  clientNom: _clientNomController.text,
+  remarque: _remarqueController.text,
+  caissier: 'Admin',
+);
 
       // 2. Déduire le stock pour chaque produit
       for (var item in _panier) {
@@ -176,55 +185,122 @@ Future<void> _scannerCodeBarre() async {
   }
 
   Future<void> _genererRecu() async {
-    final pdf = pw.Document();
-    final client = _clientNomController.text.isEmpty ? "Client Inconnu" : _clientNomController.text;
+  final pdf = pw.Document();
+  final client = _clientNomController.text.isEmpty
+      ? "Client Inconnu"
+      : _clientNomController.text;
 
-    pdf.addPage(
-      pw.Page(
-        pageFormat: PdfPageFormat.a5,
-        build: (pw.Context context) {
-          return pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Center(child: pw.Text('MON APP FACTURATION', style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold))),
-              pw.SizedBox(height: 10),
-              pw.Text('Client : $client'),
-              pw.Text('Date : ${DateTime.now().toString().substring(0, 16)}'),
-              pw.Divider(),
-              pw.Text('Détails :', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-              pw.SizedBox(height: 5),
-              ..._panier.map((item) {
-                return pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text('${item.quantite}x ${item.produit.nom}'),
-                    pw.Text('${item.total.toStringAsFixed(0)} FCFA'),
-                  ],
-                );
-              }),
-              pw.Divider(),
-              pw.SizedBox(height: 5),
+  final acompte = double.tryParse(_acompteController.text) ?? 0.0;
+  final reste = _total - acompte;
+
+  pdf.addPage(
+    pw.Page(
+      pageFormat: PdfPageFormat.a5,
+      build: (pw.Context context) {
+        return pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Center(
+              child: pw.Text(
+                'MON APP FACTURATION',
+                style: pw.TextStyle(
+                  fontSize: 20,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ),
+            pw.SizedBox(height: 10),
+            pw.Text('Client : $client'),
+            pw.Text('Date : ${DateTime.now().toString().substring(0, 16)}'),
+            pw.Divider(),
+            pw.Text(
+              'Détails :',
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+            ),
+            pw.SizedBox(height: 5),
+
+            // --- Liste des produits ---
+            ..._panier.map((item) {
+              return pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text('${item.quantite}x ${item.produit.nom}'),
+                  pw.Text('${item.total.toStringAsFixed(0)} FCFA'),
+                ],
+              );
+            }),
+
+            pw.Divider(),
+            pw.SizedBox(height: 5),
+
+            // --- TOTAL ---
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text(
+                  'TOTAL :',
+                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                ),
+                pw.Text(
+                  '${_total.toStringAsFixed(0)} FCFA',
+                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                ),
+              ],
+            ),
+
+            // --- ACOMPTE ET RESTE ---
+            if (acompte > 0) ...[
+              pw.SizedBox(height: 4),
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Text('TOTAL :', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-                  pw.Text('${_total.toStringAsFixed(0)} FCFA', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 16)),
+                  pw.Text('Acompte :'),
+                  pw.Text('${acompte.toStringAsFixed(0)} FCFA'),
                 ],
               ),
-              pw.SizedBox(height: 20),
-              pw.Center(child: pw.Text('Merci de votre visite !')),
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text(
+                    'Reste à payer :',
+                    style: pw.TextStyle(
+                      color: PdfColors.red,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                  pw.Text(
+                    '${reste.toStringAsFixed(0)} FCFA',
+                    style: pw.TextStyle(
+                      color: PdfColors.red,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
             ],
-          );
-        },
-      ),
-    );
 
-    await Printing.layoutPdf(
-      onLayout: (PdfPageFormat format) async => pdf.save(),
-      name: 'Recu_$client.pdf',
-    );
-  }
+            // --- REMARQUE ---
+            if (_remarqueController.text.isNotEmpty) ...[
+              pw.SizedBox(height: 8),
+              pw.Text(
+                'Remarque : ${_remarqueController.text}',
+                style: const pw.TextStyle(fontSize: 10),
+              ),
+            ],
 
+            pw.SizedBox(height: 20),
+            pw.Center(child: pw.Text('Merci de votre visite !')),
+          ],
+        );
+      },
+    ),
+  );
+
+  await Printing.layoutPdf(
+    onLayout: (PdfPageFormat format) async => pdf.save(),
+    name: 'Recu_$client.pdf',
+  );
+}
   @override
   Widget build(BuildContext context) {
     return Scaffold(

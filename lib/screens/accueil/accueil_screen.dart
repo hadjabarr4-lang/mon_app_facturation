@@ -81,6 +81,105 @@ class _AccueilScreenState extends State<AccueilScreen> {
     );
   }
 
+void _afficherDetailVente(Map<String, dynamic> vente) {
+  final total = (vente['montant_total'] as num?)?.toDouble() ?? 0.0;
+  final acompte = (vente['acompte'] as num?)?.toDouble() ?? 0.0;
+  final reste =
+      (vente['reste'] as num?)?.toDouble() ?? (total - acompte);
+  final remarque = (vente['remarque'] ?? '').toString();
+
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (sheetContext) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Vente ${vente['client_nom'] ?? ''}',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(sheetContext),
+                ),
+              ],
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.payments),
+              title: const Text('Total'),
+              trailing: Text('${total.toStringAsFixed(0)} FCFA'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.savings),
+              title: const Text('Acompte payé'),
+              trailing: Text('${acompte.toStringAsFixed(0)} FCFA'),
+            ),
+            ListTile(
+              leading: Icon(
+                Icons.warning_amber,
+                color: reste > 0 ? Colors.red : Colors.green,
+              ),
+              title: Text(
+                reste > 0 ? 'Reste à payer' : 'Payé intégralement',
+                style: TextStyle(
+                  color: reste > 0 ? Colors.red : Colors.green,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              trailing: Text(
+                '${reste.toStringAsFixed(0)} FCFA',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: reste > 0 ? Colors.red : Colors.green,
+                ),
+              ),
+            ),
+            if (remarque.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.note),
+                title: const Text('Remarque'),
+                subtitle: Text(remarque),
+              ),
+            if (reste > 0)
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onPressed: () async {
+                    await FinanceService.encaisserReste(
+                      vente['id'].toString(),
+                    );
+                    if (!sheetContext.mounted) return;
+                    Navigator.pop(sheetContext);
+                    await _charger();
+                  },
+                  child: const Text('Encaisser le reste'),
+                ),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+}
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -171,30 +270,46 @@ class _AccueilScreenState extends State<AccueilScreen> {
                     const Center(child: Text("Aucune vente récente", style: TextStyle(color: Colors.grey)))
                   else
                     ..._ventesRecentes.map((vente) {
-                      final montant = (vente['montant_total'] as num?)?.toDouble() ?? 0.0;
-                      // On essaie de récupérer le mode, sinon on met 'Normal'
-                      final mode = vente['mode_paiement'] ?? 'Normal'; 
-                      
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: Colors.blue.withOpacity(0.1),
-                            child: Text(
-                              mode.toString().substring(0, 1).toUpperCase(), 
-                              style: const TextStyle(color: Colors.blue, fontWeight: FontWeight.bold)
-                            ),
-                          ),
-                          title: const Text("Vente", style: TextStyle(fontWeight: FontWeight.bold)),
-                          subtitle: Text(mode.toString()),
-                          trailing: Text(
-                            "${montant.toStringAsFixed(0)} FCFA",
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                          ),
-                        ),
-                      );
-                    }).toList(),
+  final montant = (vente['montant_total'] as num?)?.toDouble() ?? 0.0;
+  final acompte = (vente['acompte'] as num?)?.toDouble() ?? 0.0;
+  final reste = (vente['reste'] as num?)?.toDouble() ?? (montant - acompte);
+  final mode = vente['mode_paiement'] ?? 'Normal';
+
+  return Card(
+    margin: const EdgeInsets.only(bottom: 8),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => _afficherDetailVente(vente),
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: Colors.blue.withOpacity(0.1),
+          child: Text(
+            mode.toString().substring(0, 1).toUpperCase(),
+            style: const TextStyle(color: Colors.blue, fontWeight: FontWeight.bold),
+          ),
+        ),
+        title: Text(
+          "Vente${(vente['client_nom'] ?? '').toString().isNotEmpty ? ' - ${vente['client_nom']}' : ''}",
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        subtitle: Text(
+          reste > 0
+              ? 'Reste à payer : ${reste.toStringAsFixed(0)} FCFA'
+              : '${mode.toString()} • Payé',
+          style: TextStyle(
+            color: reste > 0 ? Colors.red : Colors.grey,
+            fontWeight: reste > 0 ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+        trailing: Text(
+          "${montant.toStringAsFixed(0)} FCFA",
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+        ),
+      ),
+    ),
+  );
+}).toList(),
                 ],
               ),
             ),
