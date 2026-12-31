@@ -12,11 +12,12 @@ class DatabaseService {
 
   static Future<Database> _initDb() async {
     final path = join(await getDatabasesPath(), 'mon_app.db');
+
     return await openDatabase(
       path,
-      version: 5, // <--- Version 5
+      version: 8,
       onCreate: (db, version) async {
-        // 1. Table Utilisateurs (MISE À JOUR)
+        // 1. Table Utilisateurs
         await db.execute('''
           CREATE TABLE utilisateurs(
             id TEXT PRIMARY KEY,
@@ -36,21 +37,14 @@ class DatabaseService {
             image_path TEXT,
             prix_achat REAL,
             prix_vente REAL,
-            prix_gros REAL,
-            prix_detail REAL,
+            prix_gros REAL DEFAULT 0,
+            prix_detail REAL DEFAULT 0,
             quantite INTEGER,
             seuil_alerte INTEGER,
             categorie TEXT,
             date_creation TEXT
           )
         ''');
-        // Migration : ajouter les colonnes prix_gros et prix_detail si elles n'existent pas
-try {
-  await db.execute('ALTER TABLE produits ADD COLUMN prix_gros REAL DEFAULT 0');
-} catch (_) {}
-try {
-  await db.execute('ALTER TABLE produits ADD COLUMN prix_detail REAL DEFAULT 0');
-} catch (_) {}
 
         // 3. Table Categories
         await db.execute('''
@@ -81,27 +75,21 @@ try {
           )
         ''');
 
-       // 6. Table Ventes
-await db.execute('''
-  CREATE TABLE ventes(
-    id TEXT PRIMARY KEY,
-    client_nom TEXT,
-    montant_total REAL,
-    acompte REAL DEFAULT 0,
-    reste REAL DEFAULT 0,
-    mode_paiement TEXT,
-    remarque TEXT,
-    caissier TEXT,
-    date TEXT
-  )
-''');
+        // 6. Table Ventes
+        await db.execute('''
+          CREATE TABLE ventes(
+            id TEXT PRIMARY KEY,
+            client_nom TEXT,
+            montant_total REAL,
+            acompte REAL DEFAULT 0,
+            reste REAL DEFAULT 0,
+            mode_paiement TEXT,
+            remarque TEXT,
+            caissier TEXT,
+            date TEXT
+          )
+        ''');
 
-// Migration : ajouter les nouvelles colonnes à la table ventes si elles manquent
-try { await db.execute('ALTER TABLE ventes ADD COLUMN client_nom TEXT'); } catch (_) {}
-try { await db.execute('ALTER TABLE ventes ADD COLUMN acompte REAL DEFAULT 0'); } catch (_) {}
-try { await db.execute('ALTER TABLE ventes ADD COLUMN reste REAL DEFAULT 0'); } catch (_) {}
-try { await db.execute('ALTER TABLE ventes ADD COLUMN remarque TEXT'); } catch (_) {}
-try { await db.execute('ALTER TABLE ventes ADD COLUMN caissier TEXT'); } catch (_) {}
         // 7. Table Achats
         await db.execute('''
           CREATE TABLE achats(
@@ -126,6 +114,7 @@ try { await db.execute('ALTER TABLE ventes ADD COLUMN caissier TEXT'); } catch (
             )
           ''');
         }
+
         if (oldVersion < 3) {
           await db.execute('''
             CREATE TABLE recharges(
@@ -143,30 +132,8 @@ try { await db.execute('ALTER TABLE ventes ADD COLUMN caissier TEXT'); } catch (
               date TEXT
             )
           ''');
-          await db.execute('''
-            CREATE TABLE ventes(
-              id TEXT PRIMARY KEY,
-              montant_total REAL,
-              mode_paiement TEXT,
-              date TEXT
-            )
-          ''');
         }
-        if (oldVersion < 4) {
-          await db.execute('''
-            CREATE TABLE achats(
-              id TEXT PRIMARY KEY,
-              produit_id TEXT,
-              produit_nom TEXT,
-              quantite INTEGER,
-              prix_unitaire REAL,
-              total REAL,
-              fournisseur TEXT,
-              date TEXT
-            )
-          ''');
-        }
-        // MISE À JOUR VERSION 5 (On recrée la table utilisateurs avec les bons champs)
+
         if (oldVersion < 5) {
           await db.execute('DROP TABLE IF EXISTS utilisateurs');
           await db.execute('''
@@ -178,6 +145,72 @@ try { await db.execute('ALTER TABLE ventes ADD COLUMN caissier TEXT'); } catch (
               role TEXT
             )
           ''');
+        }
+
+        if (oldVersion < 6) {
+          // Migration produits
+          try {
+            await db.execute(
+                'ALTER TABLE produits ADD COLUMN prix_gros REAL DEFAULT 0');
+          } catch (_) {}
+          try {
+            await db.execute(
+                'ALTER TABLE produits ADD COLUMN prix_detail REAL DEFAULT 0');
+          } catch (_) {}
+
+          // Migration ventes
+          try {
+            await db.execute(
+                'ALTER TABLE ventes ADD COLUMN client_nom TEXT');
+          } catch (_) {}
+          try {
+            await db.execute(
+                'ALTER TABLE ventes ADD COLUMN acompte REAL DEFAULT 0');
+          } catch (_) {}
+          try {
+            await db.execute(
+                'ALTER TABLE ventes ADD COLUMN reste REAL DEFAULT 0');
+          } catch (_) {}
+          try {
+            await db.execute(
+                'ALTER TABLE ventes ADD COLUMN remarque TEXT');
+          } catch (_) {}
+          try {
+            await db.execute(
+                'ALTER TABLE ventes ADD COLUMN caissier TEXT');
+          } catch (_) {}
+        }
+
+        if (oldVersion < 8) {
+          // Sécurité : au cas où la v6 n'aurait pas été appliquée
+          try {
+            await db.execute(
+                'ALTER TABLE produits ADD COLUMN prix_gros REAL DEFAULT 0');
+          } catch (_) {}
+          try {
+            await db.execute(
+                'ALTER TABLE produits ADD COLUMN prix_detail REAL DEFAULT 0');
+          } catch (_) {}
+          try {
+            await db.execute(
+                'ALTER TABLE ventes ADD COLUMN client_nom TEXT');
+          } catch (_) {}
+          try {
+            await db.execute(
+                'ALTER TABLE ventes ADD COLUMN acompte REAL DEFAULT 0');
+          } catch (_) {}
+          try {
+            await db.execute(
+                'ALTER TABLE ventes ADD COLUMN reste REAL DEFAULT 0');
+          } catch (_) {}
+          try {
+            await db.execute(
+                'ALTER TABLE ventes ADD COLUMN remarque TEXT');
+          } catch (_) {}
+          try {
+            await db.execute(
+                'ALTER TABLE ventes ADD COLUMN caissier TEXT');
+          } catch (_) {}
         }
       },
     );
