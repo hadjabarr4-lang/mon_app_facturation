@@ -1,94 +1,323 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
+import 'dart:io';
 import 'package:image_picker/image_picker.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../models/produit.dart';
 import '../../services/product_service.dart';
 
 class ProduitFormScreen extends StatefulWidget {
-  final String? codeBarre;
-  const ProduitFormScreen({Key? key, this.codeBarre}) : super(key: key);
+  final Produit? produit;
+
+  const ProduitFormScreen({Key? key, this.produit}) : super(key: key);
+
   @override
   State<ProduitFormScreen> createState() => _ProduitFormScreenState();
 }
 
 class _ProduitFormScreenState extends State<ProduitFormScreen> {
-  final _nom = TextEditingController();
-  final _prixAchat = TextEditingController();
-  final _prixVente = TextEditingController();
-  final _quantite = TextEditingController(text: '0');
-  final _codeBarre = TextEditingController();
-  String? _imagePath;
+  final _nomController = TextEditingController();
+  final _prixAchatController = TextEditingController();
+  final _prixVenteController = TextEditingController();
+  final _prixGrosController = TextEditingController();
+  final _prixDetailController = TextEditingController();
+  final _stockController = TextEditingController(text: '0');
+  final _codeBarreController = TextEditingController();
+  final _seuilController = TextEditingController(text: '5');
+
+  String? _imagePathSelectionnee;
+  String _categorieSelectionnee = 'Alimentation';
+
+  final List<String> _categories = [
+    'Alimentation',
+    'Entretien',
+    'Hygiène',
+    'Boissons',
+    'Décoration',
+  ];
 
   @override
   void initState() {
     super.initState();
-    if (widget.codeBarre != null) _codeBarre.text = widget.codeBarre!;
+    if (widget.produit != null) {
+      final p = widget.produit!;
+      _nomController.text = p.nom;
+      _prixAchatController.text = p.prixAchat.toString();
+      _prixVenteController.text = p.prixVente.toString();
+      _prixGrosController.text = p.prixGros.toString();
+      _prixDetailController.text = p.prixDetail.toString();
+      _stockController.text = p.quantite.toString();
+      _seuilController.text = p.seuilAlerte.toString();
+      _codeBarreController.text = p.codeBarre ?? '';
+      _imagePathSelectionnee = p.imagePath;
+      if (_categories.contains(p.categorie)) {
+        _categorieSelectionnee = p.categorie!;
+      }
+    }
   }
 
   Future<void> _choisirImage() async {
-    final picker = ImagePicker();
-    final img = await pickImageAvecChoix(context);
-    if (img != null) setState(() => _imagePath = img.path);
+    final XFile? image = await pickImageAvecChoix(context);
+    if (image != null) {
+      setState(() {
+        _imagePathSelectionnee = image.path;
+      });
+    }
   }
 
-  Future<void> _enregistrer() async {
-    if (_nom.text.isEmpty) return;
-    final p = Produit(
-      nom: _nom.text,
-      codeBarre: _codeBarre.text.isEmpty ? null : _codeBarre.text,
-      imagePath: _imagePath,
-      prixAchat: double.tryParse(_prixAchat.text) ?? 0,
-      prixVente: double.tryParse(_prixVente.text) ?? 0,
-      quantite: int.tryParse(_quantite.text) ?? 0,
+  Future<void> _scannerCodeBarre() async {
+    final result = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const _ScannerCodeBarrePage()),
     );
-    await ProductService.ajouter(p);
-    if (mounted) Navigator.pop(context);
+    if (result != null && result.isNotEmpty) {
+      setState(() {
+        _codeBarreController.text = result;
+      });
+    }
+  }
+
+  Future<void> _enregistrerProduit() async {
+    if (_nomController.text.isEmpty || _prixVenteController.text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Veuillez remplir le nom et le prix de vente.')),
+      );
+      return;
+    }
+
+    final produit = Produit(
+      id: widget.produit?.id,
+      nom: _nomController.text,
+      codeBarre: _codeBarreController.text,
+      imagePath: _imagePathSelectionnee,
+      categorie: _categorieSelectionnee,
+      prixAchat: double.tryParse(_prixAchatController.text) ?? 0.0,
+      prixVente: double.tryParse(_prixVenteController.text) ?? 0.0,
+      prixGros: double.tryParse(_prixGrosController.text) ?? 0.0,
+      prixDetail: double.tryParse(_prixDetailController.text) ?? 0.0,
+      quantite: int.tryParse(_stockController.text) ?? 0,
+      seuilAlerte: int.tryParse(_seuilController.text) ?? 5,
+    );
+
+    try {
+      if (widget.produit == null) {
+        await ProductService.ajouter(produit);
+      } else {
+        await ProductService.modifier(produit);
+      }
+
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erreur : $e')),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Nouveau produit')),
+      backgroundColor: const Color(0xFFF5F6F8),
+      appBar: AppBar(
+        title: Text(
+          widget.produit == null ? 'Nouveau produit' : 'Modifier le produit',
+          style: const TextStyle(color: Colors.black87),
+        ),
+        backgroundColor: Colors.white,
+        elevation: 1,
+        iconTheme: const IconThemeData(color: Colors.black87),
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
+            // --- PHOTO ---
             GestureDetector(
               onTap: _choisirImage,
               child: Container(
-                width: 120, height: 120,
-                decoration: BoxDecoration(color: Colors.grey.shade200, borderRadius: BorderRadius.circular(12)),
-                child: _imagePath != null
-                    ? ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(File(_imagePath!), fit: BoxFit.cover))
-                    : const Icon(Icons.add_a_photo, size: 40, color: Colors.grey),
+                width: 120,
+                height: 120,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade200,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: _imagePathSelectionnee != null
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: _imagePathSelectionnee!.startsWith('http')
+                            ? Image.network(
+                                _imagePathSelectionnee!,
+                                fit: BoxFit.cover,
+                              )
+                            : Image.file(
+                                File(_imagePathSelectionnee!),
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => const Icon(
+                                  Icons.broken_image,
+                                  size: 50,
+                                  color: Colors.grey,
+                                ),
+                              ),
+                      )
+                    : const Icon(
+                        Icons.add_a_photo,
+                        size: 50,
+                        color: Colors.grey,
+                      ),
               ),
             ),
             const SizedBox(height: 20),
-            _field(_nom, 'Nom du produit (ex: Beurre)'),
-            _field(_prixAchat, 'Prix d\'achat (FCFA)', number: true),
-            _field(_prixVente, 'Prix de vente (FCFA)', number: true),
-            _field(_quantite, 'Quantité en stock', number: true),
-            _field(_codeBarre, 'Code-barres (scanné ou manuel)'),
+
+            // --- NOM ---
+            TextField(
+              controller: _nomController,
+              decoration: const InputDecoration(
+                labelText: 'Nom du produit (ex: Beurre)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // --- PRIX ACHAT ---
+            TextField(
+              controller: _prixAchatController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Prix d\'achat (FCFA)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // --- PRIX VENTE ---
+            TextField(
+              controller: _prixVenteController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Prix de vente (FCFA)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // --- PRIX EN GROS ---
+            TextField(
+              controller: _prixGrosController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Prix en gros (FCFA)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // --- PRIX EN DÉTAIL ---
+            TextField(
+              controller: _prixDetailController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Prix en détail (FCFA)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // --- CATÉGORIE ---
+            DropdownButtonFormField<String>(
+              value: _categorieSelectionnee,
+              decoration: const InputDecoration(
+                labelText: 'Catégorie',
+                border: OutlineInputBorder(),
+              ),
+              items: _categories
+                  .map((cat) => DropdownMenuItem(
+                        value: cat,
+                        child: Text(cat),
+                      ))
+                  .toList(),
+              onChanged: (val) {
+                if (val != null) {
+                  setState(() => _categorieSelectionnee = val);
+                }
+              },
+            ),
+            const SizedBox(height: 12),
+
+            // --- QUANTITÉ ---
+            TextField(
+              controller: _stockController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Quantité en stock',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // --- SEUIL ALERTE ---
+            TextField(
+              controller: _seuilController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Seuil alerte',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // --- CODE-BARRES + SCANNER ---
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _codeBarreController,
+                    decoration: const InputDecoration(
+                      labelText: 'Code-barres (scanné ou manuel)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  height: 56,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1E293B),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    ),
+                    onPressed: _scannerCodeBarre,
+                    child: const Icon(
+                      Icons.qr_code_scanner,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 20),
+
+            // --- ENREGISTRER ---
             SizedBox(
-              width: double.infinity, height: 50,
-              child: ElevatedButton(onPressed: _enregistrer, child: const Text('Enregistrer le produit')),
+              width: double.infinity,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.blue,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                onPressed: _enregistrerProduit,
+                child: const Text('Enregistrer le produit'),
+              ),
             ),
           ],
         ),
       ),
     );
   }
-
-  Widget _field(TextEditingController c, String label, {bool number = false}) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: TextField(
-      controller: c,
-      keyboardType: number ? TextInputType.number : TextInputType.text,
-      decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
-    ),
-  );
 }
+
+// --- CHOIX IMAGE CAMÉRA / GALERIE ---
 Future<XFile?> pickImageAvecChoix(BuildContext context) async {
   final ImagePicker picker = ImagePicker();
 
@@ -132,4 +361,36 @@ Future<XFile?> pickImageAvecChoix(BuildContext context) async {
       );
     },
   );
+}
+
+// --- PAGE SCANNER CODE-BARRE ---
+class _ScannerCodeBarrePage extends StatefulWidget {
+  const _ScannerCodeBarrePage();
+
+  @override
+  State<_ScannerCodeBarrePage> createState() => _ScannerCodeBarrePageState();
+}
+
+class _ScannerCodeBarrePageState extends State<_ScannerCodeBarrePage> {
+  bool _scanned = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Scanner le code-barre')),
+      body: MobileScanner(
+        onDetect: (capture) {
+          if (_scanned) return;
+          final barcodes = capture.barcodes;
+          if (barcodes.isNotEmpty) {
+            final code = barcodes.first.rawValue;
+            if (code != null && code.isNotEmpty) {
+              _scanned = true;
+              Navigator.pop(context, code);
+            }
+          }
+        },
+      ),
+    );
+  }
 }
