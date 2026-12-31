@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../services/finance_service.dart';
 import '../vente/vente_screen.dart'; // Assurez-vous du bon chemin
+import '../../services/langue_service.dart';
 
 class AccueilScreen extends StatefulWidget {
   const AccueilScreen({Key? key}) : super(key: key);
@@ -189,6 +190,18 @@ void _afficherDetailVente(Map<String, dynamic> vente) {
         backgroundColor: const Color(0xFF1E1E2C),
         iconTheme: const IconThemeData(color: Colors.white),
         elevation: 0,
+        actions: [
+  PopupMenuButton<String>(
+    icon: const Icon(Icons.language, color: Colors.white),
+    onSelected: (code) {
+      LangueService.changerLangue(code);
+    },
+    itemBuilder: (context) => const [
+      PopupMenuItem(value: 'fr', child: Text('Français 🇫🇷')),
+      PopupMenuItem(value: 'pt', child: Text('Português 🇵🇹')),
+    ],
+  ),
+],
       ),
       body: _isLoading 
           ? const Center(child: CircularProgressIndicator())
