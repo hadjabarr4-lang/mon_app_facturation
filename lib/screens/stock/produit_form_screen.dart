@@ -7,8 +7,13 @@ import '../../services/product_service.dart';
 
 class ProduitFormScreen extends StatefulWidget {
   final Produit? produit;
+  final String? codeBarre;
 
-  const ProduitFormScreen({Key? key, this.produit}) : super(key: key);
+  const ProduitFormScreen({
+    Key? key,
+    this.produit,
+    this.codeBarre,
+  }) : super(key: key);
 
   @override
   State<ProduitFormScreen> createState() => _ProduitFormScreenState();
@@ -38,6 +43,11 @@ class _ProduitFormScreenState extends State<ProduitFormScreen> {
   @override
   void initState() {
     super.initState();
+
+    if (widget.codeBarre != null) {
+      _codeBarreController.text = widget.codeBarre!;
+    }
+
     if (widget.produit != null) {
       final p = widget.produit!;
       _nomController.text = p.nom;
@@ -132,7 +142,6 @@ class _ProduitFormScreenState extends State<ProduitFormScreen> {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            // --- PHOTO ---
             GestureDetector(
               onTap: _choisirImage,
               child: Container(
@@ -169,7 +178,6 @@ class _ProduitFormScreenState extends State<ProduitFormScreen> {
             ),
             const SizedBox(height: 20),
 
-            // --- NOM ---
             TextField(
               controller: _nomController,
               decoration: const InputDecoration(
@@ -179,18 +187,16 @@ class _ProduitFormScreenState extends State<ProduitFormScreen> {
             ),
             const SizedBox(height: 12),
 
-            // --- PRIX ACHAT ---
             TextField(
               controller: _prixAchatController,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(
-                labelText: 'Prix d\'achat (FCFA)',
+                labelText: "Prix d'achat (FCFA)",
                 border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 12),
 
-            // --- PRIX VENTE ---
             TextField(
               controller: _prixVenteController,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -201,7 +207,6 @@ class _ProduitFormScreenState extends State<ProduitFormScreen> {
             ),
             const SizedBox(height: 12),
 
-            // --- PRIX EN GROS ---
             TextField(
               controller: _prixGrosController,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -212,7 +217,6 @@ class _ProduitFormScreenState extends State<ProduitFormScreen> {
             ),
             const SizedBox(height: 12),
 
-            // --- PRIX EN DÉTAIL ---
             TextField(
               controller: _prixDetailController,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -223,7 +227,6 @@ class _ProduitFormScreenState extends State<ProduitFormScreen> {
             ),
             const SizedBox(height: 12),
 
-            // --- CATÉGORIE ---
             DropdownButtonFormField<String>(
               value: _categorieSelectionnee,
               decoration: const InputDecoration(
@@ -244,7 +247,6 @@ class _ProduitFormScreenState extends State<ProduitFormScreen> {
             ),
             const SizedBox(height: 12),
 
-            // --- QUANTITÉ ---
             TextField(
               controller: _stockController,
               keyboardType: TextInputType.number,
@@ -255,7 +257,6 @@ class _ProduitFormScreenState extends State<ProduitFormScreen> {
             ),
             const SizedBox(height: 12),
 
-            // --- SEUIL ALERTE ---
             TextField(
               controller: _seuilController,
               keyboardType: TextInputType.number,
@@ -266,7 +267,6 @@ class _ProduitFormScreenState extends State<ProduitFormScreen> {
             ),
             const SizedBox(height: 12),
 
-            // --- CODE-BARRES + SCANNER ---
             Row(
               children: [
                 Expanded(
@@ -297,7 +297,6 @@ class _ProduitFormScreenState extends State<ProduitFormScreen> {
             ),
             const SizedBox(height: 20),
 
-            // --- ENREGISTRER ---
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
@@ -317,7 +316,6 @@ class _ProduitFormScreenState extends State<ProduitFormScreen> {
   }
 }
 
-// --- CHOIX IMAGE CAMÉRA / GALERIE ---
 Future<XFile?> pickImageAvecChoix(BuildContext context) async {
   final ImagePicker picker = ImagePicker();
 
@@ -363,7 +361,6 @@ Future<XFile?> pickImageAvecChoix(BuildContext context) async {
   );
 }
 
-// --- PAGE SCANNER CODE-BARRE ---
 class _ScannerCodeBarrePage extends StatefulWidget {
   const _ScannerCodeBarrePage();
 
